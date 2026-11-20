@@ -5,6 +5,9 @@ server:
 spring:
   application:
     name: safori-server
+  autoconfigure:
+    # 인증은 JWT 필터가 한다. 기본 인메모리 사용자는 안 쓰고, 기동 때 생성 비밀번호를 로그에 찍는다
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
 
   # 개발용 마음일기 시딩(오디오 멀티파트 업로드)용. 기본 1MB로는 오디오가 막힌다.
   servlet:

@@ -40,6 +40,19 @@ processors:
     traces:
       span:
         - IsMatch(attributes["url.path"], "^/actuator")
+  # 줄마다 1KB 넘게 반복되는 리소스 속성(JVM 옵션 전체 등). Free 50GB 를 갉아먹는다
+  transform/trim_resource:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "^(process|os|telemetry)\\.")
+          - delete_key(attributes, "host.arch")
+    log_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "^(process|os|telemetry)\\.")
+          - delete_key(attributes, "host.arch")
   filter/log_severity:
     error_mode: ignore
     logs:
@@ -64,7 +77,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, filter/actuator, batch]
+      processors: [memory_limiter, filter/actuator, transform/trim_resource, batch]
       exporters: [otlphttp/grafana]
     metrics:
       receivers: [prometheus]
@@ -72,7 +85,7 @@ service:
       exporters: [otlphttp/grafana]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, filter/log_severity, batch]
+      processors: [memory_limiter, filter/log_severity, transform/trim_resource, batch]
       exporters: [otlphttp/grafana]
   telemetry:
     logs:
