@@ -40,7 +40,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 만료 → 401 → 앱이 재발급하는 정상 흐름
                 log.debug("JWT expired");
             } catch (Exception e) {
-                log.warn("JWT rejected: {}", e.toString());
+                log.atWarn().addKeyValue("reason", e.getClass().getSimpleName()).log("JWT rejected");
             }
         }
 
