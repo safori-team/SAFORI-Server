@@ -57,7 +57,7 @@ class GetUserVoiceDetailUseCaseTest {
         VoiceQuestion vq = VoiceQuestion.builder().voice(voice)
                 .questionCategory(QuestionCategory.STRESS).questionIndex(0).build();
 
-        given(voiceAdaptor.queryById(1L)).willReturn(voice);
+        given(voiceAdaptor.queryOwnedById(1L, "u")).willReturn(voice);
         given(voiceCompositeAdaptor.queryByVoiceIds(List.of(1L))).willReturn(List.of(composite));
         given(voiceQuestionRepository.findByVoice_Id(1L)).willReturn(Optional.of(vq));
         given(voiceContentRepository.findByVoice_Id(1L)).willReturn(Optional.of(content));
@@ -76,9 +76,7 @@ class GetUserVoiceDetailUseCaseTest {
     @Test
     @DisplayName("타인 소유 - NO_PERMISSION")
     void execute_notOwner_throws() {
-        User owner = User.builder().username("owner").build();
-        Voice voice = Voice.builder().id(1L).user(owner).voiceKey("k").build();
-        given(voiceAdaptor.queryById(1L)).willReturn(voice);
+        given(voiceAdaptor.queryOwnedById(1L, "attacker")).willThrow(VoiceHandler.NO_PERMISSION);
 
         assertThatThrownBy(() -> useCase(Optional.empty()).execute(1L, "attacker"))
                 .isInstanceOf(VoiceHandler.class);

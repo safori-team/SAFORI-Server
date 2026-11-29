@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -29,7 +30,6 @@ import static com.safori.domain.user.exception.UserHandler.PASSWORD_NOT_MATCH;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional
 public class BackofficeLoginService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -40,18 +40,29 @@ public class BackofficeLoginService {
     private final BackofficeTokenService tokenService;
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactionTemplate;
 
-    /** 백오피스 계정이 아니면 empty. */
+    /**
+     * 백오피스 계정이 아니면 empty.
+     *
+     * <p>트랜잭션을 걸지 않는다. 비밀번호 검사(BCrypt, 약 0.1초 CPU)를 하는 동안 DB 커넥션을 쥐고 있으면
+     * 동시 로그인이 몰릴 때 커넥션 풀이 바닥나 다른 API 까지 기다린다(30명 부하 테스트에서 최대 3.3초).
+     * 계정 조회와 토큰 발급만 각각 짧게 커넥션을 쓴다.
+     */
     public Optional<JwtToken> login(String loginId, String password) {
-        return accountRepository.findByLoginId(loginId).map(account -> {
-            if (!passwordEncoder.matches(password, account.getPasswordHash())) {
-                throw PASSWORD_NOT_MATCH;
-            }
-            return issue(account);
-        });
+        Optional<BackofficeAccount> found = accountRepository.findByLoginId(loginId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        BackofficeAccount account = found.get();
+        if (!passwordEncoder.matches(password, account.getPasswordHash())) {
+            throw PASSWORD_NOT_MATCH;
+        }
+        return Optional.of(transactionTemplate.execute(status -> issue(account)));
     }
 
     /** 백오피스 계정의 refresh token이 아니면(만료·미등록 포함) empty. 쓴 refresh token은 폐기한다(회전). */
+    @Transactional
     public Optional<JwtToken> reissue(String refreshToken) {
         return Optional.ofNullable(refreshTokenService.getValue(refreshToken))
                 .flatMap(accountRepository::findByLoginId)

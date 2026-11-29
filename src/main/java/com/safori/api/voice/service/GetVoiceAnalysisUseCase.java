@@ -119,10 +119,7 @@ public class GetVoiceAnalysisUseCase {
     private final VoiceEmotionReportAdaptor voiceEmotionReportAdaptor;
 
     public DiaryAnalysisResponse execute(Long voiceId, String username) {
-        Voice voice = voiceAdaptor.queryById(voiceId);
-        if (!voice.getUser().getUsername().equals(username)) {
-            throw VoiceHandler.NO_PERMISSION;
-        }
+        Voice voice = voiceAdaptor.queryOwnedById(voiceId, username);
         if (voice.getAnalysisStatus() != Voice.AnalysisStatus.COMPLETED) {
             throw VoiceHandler.ANALYSIS_NOT_COMPLETED;
         }

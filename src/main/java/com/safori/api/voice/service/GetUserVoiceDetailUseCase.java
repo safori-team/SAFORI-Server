@@ -12,7 +12,6 @@ import com.safori.domain.voice.entity.Voice;
 import com.safori.domain.voice.entity.VoiceContent;
 import com.safori.domain.voice.entity.VoiceComposite;
 import com.safori.domain.voice.entity.VoiceEmotionReport;
-import com.safori.domain.voice.exception.VoiceHandler;
 import com.safori.domain.question.entity.VoiceQuestion;
 import com.safori.domain.voice.repository.VoiceContentRepository;
 import com.safori.domain.voice.repository.VoiceQuestionRepository;
@@ -46,8 +45,7 @@ public class GetUserVoiceDetailUseCase {
     }
 
     public VoiceDetailResponse execute(Long voiceId, String username) {
-        Voice voice = voiceAdaptor.queryById(voiceId);
-        if (!voice.getUser().getUsername().equals(username)) throw VoiceHandler.NO_PERMISSION;
+        Voice voice = voiceAdaptor.queryOwnedById(voiceId, username);
 
         VoiceComposite composite = voiceCompositeAdaptor.queryByVoiceIds(List.of(voiceId)).stream()
                 .findFirst()

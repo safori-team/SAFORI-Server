@@ -1,7 +1,6 @@
 package com.safori.api.voice.service;
 
 import com.safori.domain.chatbot.service.ChatbotDomainService;
-import com.safori.domain.user.entity.User;
 import com.safori.domain.voice.adaptor.VoiceAdaptor;
 import com.safori.domain.voice.entity.Voice;
 import com.safori.domain.voice.exception.VoiceHandler;
@@ -24,7 +23,6 @@ class DeleteVoiceUseCaseTest {
     @Mock VoiceAdaptor voiceAdaptor;
     @Mock ChatbotDomainService chatbotDomainService;
     @Mock Voice voice;
-    @Mock User user;
 
     @InjectMocks DeleteVoiceUseCase useCase;
 
@@ -33,9 +31,7 @@ class DeleteVoiceUseCaseTest {
     void execute_owner_deletesSessionThenVoice() {
         Long voiceId = 1L;
         String username = "owner";
-        given(voiceAdaptor.queryById(voiceId)).willReturn(voice);
-        given(voice.getUser()).willReturn(user);
-        given(user.getUsername()).willReturn(username);
+        given(voiceAdaptor.queryOwnedById(voiceId, username)).willReturn(voice);
 
         useCase.execute(voiceId, username);
 
@@ -49,9 +45,7 @@ class DeleteVoiceUseCaseTest {
     @DisplayName("타인 소유 삭제 시도 - NO_PERMISSION, 세션·일기 모두 삭제 안 함")
     void execute_notOwner_throws() {
         Long voiceId = 1L;
-        given(voiceAdaptor.queryById(voiceId)).willReturn(voice);
-        given(voice.getUser()).willReturn(user);
-        given(user.getUsername()).willReturn("owner");
+        given(voiceAdaptor.queryOwnedById(voiceId, "attacker")).willThrow(VoiceHandler.NO_PERMISSION);
 
         assertThatThrownBy(() -> useCase.execute(voiceId, "attacker"))
                 .isInstanceOf(VoiceHandler.class);

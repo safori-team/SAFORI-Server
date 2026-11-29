@@ -4,7 +4,6 @@ import com.safori.api.voice.dto.VoiceDiaryStatusResponse;
 import com.safori.common.annotation.UseCase;
 import com.safori.domain.voice.adaptor.VoiceAdaptor;
 import com.safori.domain.voice.entity.Voice;
-import com.safori.domain.voice.exception.VoiceHandler;
 import lombok.RequiredArgsConstructor;
 
 @UseCase
@@ -14,10 +13,7 @@ public class GetVoiceDiaryStatusUseCase {
     private final VoiceAdaptor voiceAdaptor;
 
     public VoiceDiaryStatusResponse execute(Long voiceId, String username) {
-        Voice voice = voiceAdaptor.queryById(voiceId);
-        if (!voice.getUser().getUsername().equals(username)) {
-            throw VoiceHandler.NO_PERMISSION;
-        }
+        Voice voice = voiceAdaptor.queryOwnedById(voiceId, username);
 
         return VoiceDiaryStatusResponse.builder()
                 .voiceId(voiceId)
