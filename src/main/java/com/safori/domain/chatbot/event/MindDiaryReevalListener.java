@@ -28,8 +28,8 @@ public class MindDiaryReevalListener {
         try {
             chatbotDomainService.withdrawStaleTriggers(event.userId());
         } catch (Exception e) {
-            log.error("재분석 후 트리거 재평가 실패 — userId={}, voiceId={} (silent fail)",
-                    event.userId(), event.voiceId(), e);
+            log.atError().addKeyValue("userId", event.userId()).addKeyValue("voiceId", event.voiceId())
+                    .setCause(e).log("Mind diary reevaluation failed");
         }
     }
 }

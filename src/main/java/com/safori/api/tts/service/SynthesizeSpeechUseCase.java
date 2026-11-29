@@ -52,7 +52,7 @@ public class SynthesizeSpeechUseCase {
     }
 
     /**
-     * @param username  인증된 사용자명. 캐시 키에는 넣지 않고 로깅에만 사용한다.
+     * @param username  인증된 사용자명. 캐시 키에도 로그에도 넣지 않는다(로그인 아이디는 개인정보).
      * @param text      합성할 평문
      * @param cacheable 전 사용자 공유 고정 문구면 true, 일회성 문구면 false
      */
@@ -61,12 +61,12 @@ public class SynthesizeSpeechUseCase {
 
         CloudTextToSpeechClient client = textToSpeechClient
                 .orElseThrow(() -> {
-                    log.warn("TTS가 구성되지 않았습니다. tts.api-key를 확인해주세요. (username={})", username);
+                    log.atWarn().addKeyValue("reason", "TTS_NOT_CONFIGURED").log("TTS call failed");
                     return new GeneralException(ErrorStatus.TTS_SYNTHESIS_FAILED);
                 });
         S3PresignService s3 = s3PresignService
                 .orElseThrow(() -> {
-                    log.warn("S3가 구성되지 않아 TTS 캐시를 사용할 수 없습니다. (username={})", username);
+                    log.atWarn().addKeyValue("reason", "S3_NOT_CONFIGURED").log("TTS call failed");
                     return new GeneralException(ErrorStatus.TTS_SYNTHESIS_FAILED);
                 });
 
@@ -80,14 +80,15 @@ public class SynthesizeSpeechUseCase {
         try {
             audio = client.synthesize(text);
         } catch (TextToSpeechException e) {
-            log.warn("TTS 합성 실패 (username={}, textLength={})", username, text.length(), e);
+            log.atWarn().addKeyValue("reason", e.getCause() != null ? e.getCause().getClass().getSimpleName() : "TTS_FAILED")
+                    .addKeyValue("textLength", text.length()).setCause(e).log("TTS call failed");
             throw new GeneralException(ErrorStatus.TTS_SYNTHESIS_FAILED);
         }
 
         try {
             s3.putObject(objectKey, audio, CONTENT_TYPE);
         } catch (SdkException e) {
-            log.warn("TTS 캐시 저장 실패 (key={})", objectKey, e);
+            log.atWarn().addKeyValue("objectKey", objectKey).setCause(e).log("TTS cache write failed");
             throw new GeneralException(ErrorStatus.TTS_SYNTHESIS_FAILED);
         }
         return toResponse(s3, objectKey, false);
@@ -102,7 +103,8 @@ public class SynthesizeSpeechUseCase {
         try {
             return s3.existsObject(objectKey);
         } catch (SdkException e) {
-            log.warn("TTS 캐시 조회 실패, MISS로 처리한다 (key={})", objectKey, e);
+            // 조회 실패는 MISS 로 보고 합성을 진행한다
+            log.atWarn().addKeyValue("objectKey", objectKey).setCause(e).log("TTS cache read failed");
             return false;
         }
     }

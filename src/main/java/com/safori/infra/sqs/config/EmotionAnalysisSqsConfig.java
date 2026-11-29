@@ -40,10 +40,12 @@ public class EmotionAnalysisSqsConfig {
         if (accessKey != null && !accessKey.isBlank()) {
             credentialsProvider = StaticCredentialsProvider.create(
                     AwsBasicCredentials.create(accessKey, secretKey));
-            log.info("감정 분석 SQS 클라이언트 — 정적 자격증명 사용, region={}", region);
+            log.atInfo().addKeyValue("client", "sqs").addKeyValue("credentials", "static")
+                    .addKeyValue("region", region).log("AWS client configured");
         } else {
             credentialsProvider = DefaultCredentialsProvider.create();
-            log.info("감정 분석 SQS 클라이언트 — 기본 자격증명 체인 사용, region={}", region);
+            log.atInfo().addKeyValue("client", "sqs").addKeyValue("credentials", "default")
+                    .addKeyValue("region", region).log("AWS client configured");
         }
 
         return SqsClient.builder()

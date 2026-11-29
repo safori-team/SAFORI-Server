@@ -32,7 +32,8 @@ public class CautionUncheckedPushScheduler {
                 sendCarePushUseCase.execute(recordId, CareNotificationType.CAUTION_UNCHECKED_48H);
             } catch (Exception e) {
                 // 한 건 실패해도 나머지는 계속. 이력이 안 남았으면 다음 주기에 다시 잡힌다.
-                log.error("주의 48시간 미확인 푸시 실패 — recordId={}", recordId, e);
+                log.atError().addKeyValue("recordId", recordId)
+                        .addKeyValue("type", CareNotificationType.CAUTION_UNCHECKED_48H).setCause(e).log("Care push failed");
             }
         }
     }

@@ -31,8 +31,8 @@ public class SessionTriggerPolicyResolver {
                                 + ", " + p.getClass().getSimpleName() + ")");
             }
         }
-        log.info("SessionTriggerPolicy 등록: {} / 활성 정책: {}",
-                this.policies.keySet(), props.getPolicy());
+        log.atInfo().addKeyValue("policies", this.policies.keySet().toString())
+                .addKeyValue("policy", props.getPolicy()).log("Session trigger policies registered");
     }
 
     public SessionTriggerPolicy current() {

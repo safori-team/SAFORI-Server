@@ -89,7 +89,7 @@ public class ExceptionAdvice extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
     public ResponseEntity<Object> exception(Exception e, WebRequest request) {
-        log.error("[ExceptionAdvice] Unhandled exception", e);
+        log.atError().addKeyValue("reason", e.getClass().getSimpleName()).setCause(e).log("Unhandled exception");
         return handleExceptionInternalFalse(e, ErrorStatus._INTERNAL_SERVER_ERROR, HttpHeaders.EMPTY,
                 ErrorStatus._INTERNAL_SERVER_ERROR.getHttpStatus(), request, null);
     }

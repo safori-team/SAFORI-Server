@@ -11,6 +11,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -45,17 +46,20 @@ public class EmotionAnalysisTimeoutSweeper {
         List<EmotionAnalysisRequest> stale = requestAdaptor.queryPendingCreatedBefore(threshold);
         if (stale.isEmpty()) return;
 
-        log.warn("소분류 감정 분석 응답 미도착 {}건 — Gemini 소분류로 마감", stale.size());
+        // 응답이 오지 않은 요청은 Gemini 소분류로 마감한다
+        log.atWarn().addKeyValue("count", stale.size()).log("Acoustic analysis timeouts found");
         for (EmotionAnalysisRequest request : stale) {
             String requestId = request.getRequestId();
+            long waitedMs = Duration.between(request.getCreatedDate(), LocalDateTime.now()).toMillis();
             try {
                 resultApplier.timeOut(requestId).ifPresent(voiceId -> {
-                    log.warn("소분류 감정 분석 타임아웃 마감 — requestId={}, voiceId={}", requestId, voiceId);
+                    log.atWarn().addKeyValue("requestId", requestId).addKeyValue("voiceId", voiceId)
+                            .addKeyValue("durationMs", waitedMs).log("Acoustic analysis timed out");
                     publishCompleted(requestId, voiceId);
                 });
             } catch (Exception e) {
                 // 한 건이 실패해도 나머지는 마감한다. 다음 주기에 재시도된다.
-                log.error("소분류 감정 분석 타임아웃 마감 실패 — requestId={}", requestId, e);
+                log.atError().addKeyValue("requestId", requestId).setCause(e).log("Acoustic timeout close failed");
             }
         }
     }
@@ -64,7 +68,9 @@ public class EmotionAnalysisTimeoutSweeper {
         try {
             eventPublisher.publishEvent(new VoiceAnalysisCompletedEvent(voiceId));
         } catch (Exception e) {
-            log.warn("VoiceAnalysisCompletedEvent 발행 실패 (마감은 완료됨) — requestId={}", requestId, e);
+            log.atWarn().addKeyValue("requestId", requestId).addKeyValue("voiceId", voiceId)
+                    .addKeyValue("event", "VoiceAnalysisCompletedEvent").setCause(e)
+                    .log("Analysis event publish failed");
         }
     }
 }

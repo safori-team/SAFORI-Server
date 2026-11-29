@@ -38,8 +38,8 @@ public class CreateOrganizationUseCase {
         OrganizationMember member = memberDomainService.invite(organization, admin, RoleTemplateCode.ORG_ADMIN, null);
         memberDomainService.approve(member, null);
 
-        log.info("운영자 기관 생성: organization={}, adminAccount={}",
-                organization.getPublicId(), admin.getAccountUuid());
+        log.atInfo().addKeyValue("organizationId", organization.getPublicId())
+                .addKeyValue("accountId", admin.getAccountUuid()).log("Organization created");
         return new CreateOrganizationResponse(organization.getPublicId(), admin.getAccountUuid());
     }
 }

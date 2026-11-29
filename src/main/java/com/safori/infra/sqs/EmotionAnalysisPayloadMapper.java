@@ -84,7 +84,8 @@ public class EmotionAnalysisPayloadMapper {
             }
         }
         if (!dropped.isEmpty()) {
-            log.warn("Gemini가 표준 어휘 밖 감정을 반환 — 요청에서 제외. labels={}", dropped);
+            log.atWarn().addKeyValue("count", dropped.size()).addKeyValue("codes", String.join(",", dropped))
+                    .log("Gemini labels dropped");
         }
 
         return byLabel.entrySet().stream()

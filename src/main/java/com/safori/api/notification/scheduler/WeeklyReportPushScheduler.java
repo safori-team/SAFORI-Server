@@ -52,7 +52,7 @@ public class WeeklyReportPushScheduler {
 
         List<Long> userIds = voiceCompositeAdaptor.queryDistinctUserIdsByDateRange(start, end);
         if (userIds.isEmpty()) {
-            log.info("주간 리포트 푸시 — 대상 없음. 기간=[{} ~ {})", start, end);
+            logRunCompleted(week, 0, 0);
             return;
         }
 
@@ -65,7 +65,6 @@ public class WeeklyReportPushScheduler {
                         NotificationStaticValues.KEY_WEEK, String.valueOf(week.week())
                 ));
 
-        log.info("주간 리포트 푸시 시작 — 대상 {}명, {}주차({})", userIds.size(), week.week(), week.yearMonth());
         int sent = 0;
         for (Long userId : userIds) {
             try {
@@ -73,10 +72,16 @@ public class WeeklyReportPushScheduler {
                 sent++;
             } catch (Exception e) {
                 // 한 명 실패해도 나머지는 계속. 다음 주에 재시도.
-                log.error("주간 리포트 푸시 실패 — userId={}", userId, e);
+                log.atError().addKeyValue("userId", userId).setCause(e).log("Weekly report push failed");
             }
         }
-        log.info("주간 리포트 푸시 완료 — 대상 {}명 중 {}명 발송", userIds.size(), sent);
+        logRunCompleted(week, userIds.size(), sent);
+    }
+
+    private void logRunCompleted(DateRangeUtil.WeekOfMonth week, int targets, int sent) {
+        log.atInfo().addKeyValue("count", targets).addKeyValue("successCount", sent)
+                .addKeyValue("month", week.yearMonth()).addKeyValue("week", week.week())
+                .log("Weekly report push run completed");
     }
 
     /** 오늘 기준 직전 캘린더 주(일요일 시작)의 일요일. */

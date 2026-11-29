@@ -65,8 +65,10 @@ public class GetMonthlyEmotionReportUseCase {
             reportMessage = openAiMonthlyReportClient.generateMonthlyReport(
                     UserHonorific.displayName(user), user.getGender(), emotionCounts);
         } catch (Exception e) {
-            log.warn("[MonthlyReport] OpenAI 리포트 생성 실패 - fallback 응답. userId={}, month={}",
-                    user.getId(), month, e);
+            // 캐시나 안내 문구로 응답한다
+            log.atWarn().addKeyValue("client", "monthlyReport").addKeyValue("userId", user.getId())
+                    .addKeyValue("month", month).addKeyValue("reason", e.getClass().getSimpleName())
+                    .setCause(e).log("OpenAI call failed");
             return cached != null ? cached.getReportMessage() : REPORT_UNAVAILABLE_MESSAGE;
         }
         return saveOrUpdate(cached, user, month, latestVoiceCompositeId, reportMessage).getReportMessage();

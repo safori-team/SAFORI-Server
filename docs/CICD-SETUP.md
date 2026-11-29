@@ -105,7 +105,7 @@ Settings → Environments 에서 **`prod`**, **`alpha`** 두 개 생성 후 각�
 | `OTEL_SDK_DISABLED` | `false` |
 | `OTEL_SERVICE_NAME` | `safori-server` |
 | `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment=alpha` / `prod` |
-| `OTEL_PROPAGATORS` | `tracecontext,baggage` (기존 `sentry` 는 반드시 교체) |
+| `OTEL_PROPAGATORS` | `none` (밖에서 온 traceparent/baggage 를 믿지 않음. `sentry` 가 남아 있으면 안 됨) |
 | `OTEL_TRACES_EXPORTER` / `OTEL_LOGS_EXPORTER` | `otlp` |
 | `OTEL_METRICS_EXPORTER` | `none` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4318` |

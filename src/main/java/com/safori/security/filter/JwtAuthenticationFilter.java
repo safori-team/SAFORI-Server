@@ -1,6 +1,7 @@
 package com.safori.security.filter;
 
 import com.safori.security.service.UserTokenService;
+import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,8 +36,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Authentication authentication = userTokenService.getAuthentication(token);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (ExpiredJwtException e) {
+                // 만료 → 401 → 앱이 재발급하는 정상 흐름
+                log.atDebug().log("JWT expired");
             } catch (Exception e) {
-                log.warn("JWT authentication failed: {}", e.getMessage());
+                log.atWarn().addKeyValue("reason", e.getClass().getSimpleName()).log("JWT rejected");
             }
         }
 

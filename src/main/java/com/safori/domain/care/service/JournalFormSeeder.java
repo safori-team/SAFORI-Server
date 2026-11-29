@@ -103,7 +103,8 @@ public class JournalFormSeeder implements ApplicationRunner {
         try {
             return save.get();
         } catch (DataIntegrityViolationException e) {
-            log.info("일지 폼 기본 데이터를 다른 컨테이너가 먼저 넣었다 — 건너뜀");
+            // 다른 컨테이너가 먼저 넣었다 — 건너뜀
+            log.atInfo().log("Journal form seed raced");
             return reload.get();
         }
     }

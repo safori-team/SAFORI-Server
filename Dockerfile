@@ -28,9 +28,13 @@ COPY docker/entrypoint.sh /app/entrypoint.sh
 RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 
 ENV JAVA_OPTS=""
-# DB 호출당 스팬이 3~4개씩 겹친다. SQL 이 보이는 JDBC 스팬만 남긴다.
+# - DB 호출당 스팬이 3~4개씩 겹친다. SQL 이 보이는 JDBC 스팬만 남긴다.
+# - 로그 addKeyValue 값을 Loki 필드로 보낸다 (docs/LOGGING.md)
+# - 요청 속성 trace_id 를 TraceIdResponseFilter 가 X-Trace-Id 응답 헤더로 내보낸다
 ENV OTEL_INSTRUMENTATION_HIBERNATE_ENABLED=false \
-    OTEL_INSTRUMENTATION_SPRING_DATA_ENABLED=false
+    OTEL_INSTRUMENTATION_SPRING_DATA_ENABLED=false \
+    OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_KEY_VALUE_PAIR_ATTRIBUTES=true \
+    OTEL_INSTRUMENTATION_SERVLET_EXPERIMENTAL_ADD_TRACE_ID_REQUEST_ATTRIBUTE=true
 
 EXPOSE 8080 9082
 

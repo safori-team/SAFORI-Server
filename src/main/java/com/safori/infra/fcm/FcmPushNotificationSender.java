@@ -30,7 +30,7 @@ public class FcmPushNotificationSender implements PushNotificationSender {
     public PushSendResult send(List<String> tokens, PushMessage message) {
         FirebaseMessaging firebaseMessaging = firebaseMessagingProvider.getIfAvailable();
         if (firebaseMessaging == null) {
-            log.debug("FirebaseMessaging 미설정 — 푸시 전송 건너뜀 (tokens={})", tokens.size());
+            log.atDebug().addKeyValue("count", tokens.size()).log("Push skipped");
             return PushSendResult.empty();
         }
         if (tokens.isEmpty()) {
@@ -52,14 +52,15 @@ public class FcmPushNotificationSender implements PushNotificationSender {
                 invalidTokens.addAll(FcmMessageMapper.extractInvalidTokens(batch, response));
             } catch (FirebaseMessagingException e) {
                 failureCount += batch.size();
-                log.error("FCM 멀티캐스트 전송 실패 (tokens={}): {}", batch.size(), e.getMessage(), e);
+                log.atWarn().addKeyValue("count", batch.size())
+                        .addKeyValue("reason", e.getMessagingErrorCode())
+                        .setCause(e).log("FCM call failed");
             }
         }
 
-        if (failureCount > 0) {
-            log.warn("FCM 전송 완료 — success={}, failure={}, invalidTokens={}",
-                    successCount, failureCount, invalidTokens.size());
-        }
+        // count: 무효 토큰 수 (호출측이 삭제한다)
+        log.atInfo().addKeyValue("successCount", successCount).addKeyValue("failureCount", failureCount)
+                .addKeyValue("count", invalidTokens.size()).log("Push batch sent");
         return new PushSendResult(successCount, failureCount, List.copyOf(invalidTokens));
     }
 }

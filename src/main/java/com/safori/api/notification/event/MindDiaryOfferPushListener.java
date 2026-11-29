@@ -39,8 +39,8 @@ public class MindDiaryOfferPushListener {
                     ));
             sendPushNotificationUseCase.execute(event.userId(), message);
         } catch (Exception e) {
-            log.error("마음일기 제안 푸시 실패 (silent) — userId={}, offerId={}",
-                    event.userId(), event.offerId(), e);
+            log.atError().addKeyValue("userId", event.userId()).addKeyValue("offerId", event.offerId())
+                    .setCause(e).log("Mind diary offer push failed");
         }
     }
 }

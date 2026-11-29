@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -49,7 +50,11 @@ public class EmotionAnalysisResultApplier {
      * @param voiceId 마감된 일기 id. 메시지의 {@code clip_id}가 아니라 원장이 알고 있는 값이다
      *                — 후속 푸시가 외부에서 온 식별자를 그대로 믿지 않게 한다.
      */
-    public record ApplyResult(Outcome outcome, Long voiceId) {}
+    public record ApplyResult(Outcome outcome, Long voiceId, Long durationMs) {
+        public ApplyResult(Outcome outcome, Long voiceId) {
+            this(outcome, voiceId, null);
+        }
+    }
 
     /**
      * 응답 1건을 반영한다.
@@ -81,8 +86,8 @@ public class EmotionAnalysisResultApplier {
             // 소분류 판정만 실패했을 뿐 Gemini 분석 결과는 유효하다 — 그대로 두고 마감한다.
             request.fail(message.analysisResult(),
                     message.requestKey(), message.responseKey(), completedAt);
-            log.warn("소분류 감정 분석 실패 응답 — requestId={}, voiceId={} (Gemini 소분류 유지)",
-                    request.getRequestId(), voice.getId());
+            log.atWarn().addKeyValue("requestId", request.getRequestId()).addKeyValue("voiceId", voice.getId())
+                    .log("Acoustic analysis failed");
         } else {
             throw new EmotionAnalysisContractException(
                     "Unknown processing_status: " + message.processingStatus());
@@ -93,7 +98,12 @@ public class EmotionAnalysisResultApplier {
         requestAdaptor.save(request);
         voice.markAnalysisCompleted();
         voiceAdaptor.save(voice);
-        return new ApplyResult(Outcome.SETTLED, voice.getId());
+        // 요청 원장 생성부터 지금까지 = SQS 대기 + Lambda 처리 + 응답 수신
+        return new ApplyResult(Outcome.SETTLED, voice.getId(), millisSince(request.getCreatedDate()));
+    }
+
+    private static Long millisSince(LocalDateTime time) {
+        return time == null ? null : Duration.between(time, LocalDateTime.now()).toMillis();
     }
 
     /**
@@ -125,8 +135,9 @@ public class EmotionAnalysisResultApplier {
         List<VoiceEmotionLabel> labels =
                 labelMapper.toEmotionLabels(message.analysisResult(), voice);
         if (labels.isEmpty()) {
-            log.warn("소분류 응답에 반영할 라벨 없음 — requestId={}, voiceId={} (Gemini 소분류 유지)",
-                    message.requestId(), voice.getId());
+            // 유효한 라벨이 없으면 Gemini 소분류를 그대로 둔다
+            log.atWarn().addKeyValue("requestId", message.requestId()).addKeyValue("voiceId", voice.getId())
+                    .log("Acoustic labels empty");
             return;
         }
         voiceEmotionLabelAdaptor.replaceByVoiceId(voice.getId(), labels);
