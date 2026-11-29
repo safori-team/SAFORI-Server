@@ -9,6 +9,9 @@ public interface VoiceAdaptor {
 
     Voice queryById(Long voiceId);
 
+    /** 본인 일기만 반환한다. 없으면 NOT_FOUND, 남의 일기면 NO_PERMISSION. */
+    Voice queryOwnedById(Long voiceId, String username);
+
     List<Voice> queryByUsername(String username);
 
     List<Voice> queryByUsernameAndCreatedAt(String username, LocalDate createdAt);

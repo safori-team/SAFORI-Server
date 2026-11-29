@@ -3,8 +3,6 @@ package com.safori.api.voice.service;
 import com.safori.common.annotation.UseCase;
 import com.safori.domain.chatbot.service.ChatbotDomainService;
 import com.safori.domain.voice.adaptor.VoiceAdaptor;
-import com.safori.domain.voice.entity.Voice;
-import com.safori.domain.voice.exception.VoiceHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +19,7 @@ public class DeleteVoiceUseCase {
 
     @Transactional
     public void execute(Long voiceId, String username) {
-        Voice voice = voiceAdaptor.queryById(voiceId);
-        if (!voice.getUser().getUsername().equals(username)) {
-            throw VoiceHandler.NO_PERMISSION;
-        }
+        voiceAdaptor.queryOwnedById(voiceId, username);
         // 순서 중요: 세션·트리거 원장을 먼저 지워야 voice 삭제가 FK 위반 없이 된다.
         //   - chat_message.voice_id FK에는 cascade가 없어, 세션을 먼저 지워 메시지를 cascade로 정리한다.
         //   - mind_diary_trigger.voice_id FK의 cascade가 실제 DB에 반영돼 있지 않을 수 있어(ddl-auto:update),

@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static com.safori.domain.voice.exception.VoiceHandler.NOT_FOUND;
+import static com.safori.domain.voice.exception.VoiceHandler.NO_PERMISSION;
 
 @Adaptor
 @Transactional(readOnly = true)
@@ -24,6 +25,13 @@ public class VoiceAdaptorImpl implements VoiceAdaptor {
     public Voice queryById(Long voiceId) {
         return voiceRepository.findById(voiceId)
                 .orElseThrow(() -> NOT_FOUND);
+    }
+
+    @Override
+    public Voice queryOwnedById(Long voiceId, String username) {
+        // 실패 경로에서만 한 번 더 조회해 기존 에러 코드(NOT_FOUND / NO_PERMISSION)를 유지한다
+        return voiceRepository.findByIdAndUser_Username(voiceId, username)
+                .orElseThrow(() -> voiceRepository.existsById(voiceId) ? NO_PERMISSION : NOT_FOUND);
     }
 
     @Override

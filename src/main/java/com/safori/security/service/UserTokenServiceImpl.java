@@ -53,6 +53,10 @@ public class UserTokenServiceImpl implements UserTokenService {
         this.refreshTokenService = refreshTokenService;
     }
 
+    /**
+     * 트랜잭션 없이 돈다. 사용자 조회와 refresh token 저장이 각각 짧게 커넥션을 쓰고,
+     * 비밀번호 검사(BCrypt) 동안에는 커넥션을 쥐지 않는다 ({@code spring.jpa.open-in-view: false} 전제).
+     */
     @Override
     public JwtToken login(String username, String password) {
         User user = userAdaptor.queryUserByUsername(username);
