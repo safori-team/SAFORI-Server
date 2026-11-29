@@ -75,8 +75,8 @@ public class SendCarePushUseCase {
                         .ifPresent(notification -> notification.sent(result.successCount(), result.failureCount())));
             } catch (Exception e) {
                 // 한 명 실패해도 나머지는 보낸다. 이력은 0건 성공으로 남는다.
-                log.error("복지관 알림 전송 실패 — type={}, recordId={}, accountId={}",
-                        type, recordId, push.accountId(), e);
+                log.atError().addKeyValue("type", type).addKeyValue("recordId", recordId)
+                        .addKeyValue("accountId", push.accountId()).setCause(e).log("Care push failed");
             }
         }
     }

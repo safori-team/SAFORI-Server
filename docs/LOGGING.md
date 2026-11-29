@@ -40,11 +40,17 @@ camelCase. 아래에 있는 키를 먼저 쓰고, 없으면 같은 규칙으로 
 
 | 키 | 뜻 |
 |---|---|
-| `userId`, `voiceId`, `requestId`, `messageId`, `organizationId`, `recipientId` | 대상 ID |
+| `userId`, `accountId`, `voiceId`, `requestId`, `messageId`, `sessionId`, `offerId`, `recordId`, `organizationId`, `recipientId` | 대상 ID |
+| `accountType` | 로그인 계정 종류 (`USER` 어르신, `BACKOFFICE` 관리자·복지사·보호자) |
 | `reason` | 판단 이유·실패 종류 (enum 이름, 예외 클래스명) |
 | `status` | 외부 응답 코드·처리 상태 |
-| `durationMs` | 걸린 시간 |
+| `type` | 알림 종류 등 사건의 하위 종류 |
+| `client` | 외부 API 호출 주체 (`chatbot`, `crisisClassifier`, `weeklyReport`, `s3`, `sqs` …) |
+| `durationMs` | 이 단계에 걸린 시간 |
+| `sinceUploadMs` | 일기 업로드부터 지금까지 걸린 시간 (`sinceUploadMs - durationMs` = 앞 단계에서 기다린 시간) |
 | `count`, `successCount`, `failureCount` | 건수 |
+| `codes` | 버린 감정 코드 목록 (쉼표 구분) |
+| `textLength` | 본문 대신 남기는 길이 |
 
 ### 3. 레벨
 
@@ -83,12 +89,30 @@ Free 한도: 로그 50GB/월 (alpha+prod 공유). 지금 규칙대로면 하루 
 
 | 영역 | 사건 (레벨) | 키 |
 |---|---|---|
-| 응급·돌봄 | `SOS received` (INFO), `SOS not delivered` (ERROR), `Care urgent raised` (INFO) | `userId`, `recipientId`, `notified` |
-| 음성 분석 | `Voice uploaded` (INFO), `Analysis requested` (INFO), `Analysis completed` (INFO), `Analysis failed` / `Analysis timed out` (WARN) | `voiceId`, `requestId`, `durationMs`, `reason` |
-| 외부 API | `<Gemini\|OpenAI\|TTS\|FCM> call failed` (WARN) | `status`, `durationMs`, `reason` |
-| 푸시 | `Push batch sent` (INFO) | `successCount`, `failureCount`, `count`(무효 토큰) |
-| 인증 | `Sign-in failed` (INFO), `JWT rejected` (WARN, 위조·형식 오류만) | `reason` |
-| 스케줄러 | `<이름> run completed` (INFO) | `count`, `durationMs` |
+| 응급·돌봄 | `SOS received` (INFO), `SOS not delivered` (ERROR), `Care record raised` (INFO), `Care status detection failed` (ERROR) | `userId`, `recipientId`, `recordId`, `notified`, `reason`, `status` |
+| 음성 일기 | `Voice uploaded` (INFO) | `voiceId`, `userId` |
+| 1차 분석 (Gemini) | `Primary analysis completed` (INFO), `Primary analysis failed` (ERROR), `Reanalysis completed` (INFO), `Reanalysis failed` (WARN) | `voiceId`, `topEmotion`, `labelCount`, `textLength`, `durationMs`, `sinceUploadMs` |
+| 음향 분석 (SQS → Lambda) | `Acoustic analysis requested` (INFO), `Acoustic analysis applied` (INFO), `Acoustic analysis failed` / `Acoustic analysis timed out` / `Acoustic labels dropped` (WARN), `Acoustic analysis request failed` / `Acoustic response apply failed` / `Acoustic response discarded` (ERROR) | `voiceId`, `requestId`, `status`, `durationMs`(요청부터 반영까지), `codes` |
+| 외부 API | `<Gemini\|OpenAI\|TTS\|FCM> call failed` (WARN) | `client`, `status`, `durationMs`, `reason` |
+| 푸시 | `Push batch sent` (INFO), `Invalid device tokens deleted` (INFO), `<종류> push failed` (ERROR) | `successCount`, `failureCount`, `count`(무효 토큰), `type` |
+| 상담 | `Crisis guardrail triggered` (WARN), `Chat voice STT failed` (ERROR) | `sessionId`, `reason` |
+| 인증 | `Sign-in succeeded` / `Sign-in failed` (INFO), `JWT rejected` (WARN, 위조·형식 오류만) | `accountType`, `reason`, `durationMs` |
+| 스케줄러 | `<이름> run completed` (INFO) | `count`, `successCount`, `durationMs` |
+
+### 감정 분석 한 건 따라가기
+
+한 일기의 분석 흐름은 `voiceId` 하나로 이어진다. SQS 를 지나면 트레이스가 끊기므로(`OTEL_PROPAGATORS=none`) 로그로 본다.
+
+```
+{service_name="safori-server"} | voiceId="86"
+```
+
+| 순서 | 사건 | 보는 값 |
+|---|---|---|
+| 1 | `Voice uploaded` | 업로드 시각 |
+| 2 | `Primary analysis completed` | `durationMs` (Gemini), `sinceUploadMs - durationMs` (서버 비동기 풀 대기) |
+| 3 | `Acoustic analysis requested` | `requestId` |
+| 4 | `Acoustic analysis applied` 또는 `Acoustic analysis timed out` | `durationMs` (SQS 대기 + Lambda 처리) |
 
 ## 문제 조사하기 (프론트·서버 공통)
 

@@ -31,6 +31,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +104,9 @@ public class GeminiVoiceAnalyzer {
             try {
                 eventPublisher.publishEvent(new VoiceAnalysisCompletedEvent(voiceId));
             } catch (Exception e) {
-                log.warn("VoiceAnalysisCompletedEvent 발행 실패 (분석 결과는 저장됨) - voiceId={}", voiceId, e);
+                // 분석 결과는 저장됐다 — 완료 상태를 덮어쓰지 않는다
+                log.atWarn().addKeyValue("voiceId", voiceId).addKeyValue("event", "VoiceAnalysisCompletedEvent")
+                        .setCause(e).log("Analysis event publish failed");
             }
         }
     }
@@ -125,9 +129,10 @@ public class GeminiVoiceAnalyzer {
      */
     private boolean analyze(Long voiceId, String voiceKey, boolean handOffMinorAnalysis) {
         if (geminiClient.isEmpty() || s3Client.isEmpty()) {
-            log.debug("Gemini or S3 client not configured, skipping analysis for voiceId={}", voiceId);
+            log.atDebug().addKeyValue("voiceId", voiceId).log("Primary analysis skipped");
             return false;
         }
+        long startedAt = System.currentTimeMillis();
         try {
             resultWriter.markProcessing(voiceId);
 
@@ -136,9 +141,15 @@ public class GeminiVoiceAnalyzer {
             String analysisJson = analyzeWithGemini(audioBytes, voiceKey, PROMPT);
             GeminiAnalysisResult result = objectMapper.readValue(analysisJson, GeminiAnalysisResult.class);
             SavedAnalysis saved = resultWriter.save(voiceId, result);
-            log.info("Gemini analysis saved for voiceId={}, topEmotion={}, labels={}, transcript={}chars",
-                    voiceId, saved.composite().getTopEmotion(), saved.labelCount(),
-                    result.transcript() != null ? result.transcript().length() : 0);
+            // durationMs: 이 단계(S3+Gemini+저장). sinceUploadMs - durationMs = 비동기 풀에서 기다린 시간
+            log.atInfo()
+                    .addKeyValue("voiceId", voiceId)
+                    .addKeyValue("topEmotion", saved.composite().getTopEmotion())
+                    .addKeyValue("labelCount", saved.labelCount())
+                    .addKeyValue("textLength", result.transcript() != null ? result.transcript().length() : 0)
+                    .addKeyValue("durationMs", System.currentTimeMillis() - startedAt)
+                    .addKeyValue("sinceUploadMs", millisSince(saved.voice().getCreatedDate()))
+                    .log("Primary analysis completed");
 
             // 소분류 판정을 외부 파이프라인에 위임한 경우, 분석 완료 처리는 응답을 받은 뒤에 한다.
             // 전송이 안 되면(비활성·실패) 여기서 Gemini 소분류로 그대로 마감한다.
@@ -150,14 +161,21 @@ public class GeminiVoiceAnalyzer {
             resultWriter.markCompleted(voiceId);
             return true;
         } catch (Exception e) {
-            log.error("Gemini analysis failed for voiceId={}, voiceKey={}", voiceId, voiceKey, e);
+            log.atError().addKeyValue("voiceId", voiceId)
+                    .addKeyValue("reason", e.getClass().getSimpleName())
+                    .addKeyValue("durationMs", System.currentTimeMillis() - startedAt)
+                    .setCause(e).log("Primary analysis failed");
             try {
                 resultWriter.markFailed(voiceId);
             } catch (Exception ex) {
-                log.error("Failed to update analysisStatus to FAILED for voiceId={}", voiceId, ex);
+                log.atError().addKeyValue("voiceId", voiceId).setCause(ex).log("Analysis status update failed");
             }
             return false;
         }
+    }
+
+    private static long millisSince(LocalDateTime time) {
+        return time == null ? -1 : Duration.between(time, LocalDateTime.now()).toMillis();
     }
 
     /**
@@ -170,7 +188,7 @@ public class GeminiVoiceAnalyzer {
     @Async
     public void reanalyzeAsync(Long voiceId, String voiceKey, EmotionType reportedEmotion, String message) {
         if (geminiClient.isEmpty() || s3Client.isEmpty()) {
-            log.debug("Gemini or S3 client not configured, skipping reanalysis for voiceId={}", voiceId);
+            log.atDebug().addKeyValue("voiceId", voiceId).log("Reanalysis skipped");
             return;
         }
 
@@ -182,17 +200,20 @@ public class GeminiVoiceAnalyzer {
 
             // 삭제·재저장은 한 트랜잭션 — DB 오류가 나도 기존 결과가 남는다
             Voice voice = resultWriter.replace(voiceId, result).voice();
-            log.info("Gemini reanalysis saved for voiceId={}, reportedEmotion={}", voiceId, reportedEmotion);
+            log.atInfo().addKeyValue("voiceId", voiceId).addKeyValue("reportedEmotion", reportedEmotion)
+                    .log("Reanalysis completed");
 
             // 감정이 바뀌었을 수 있으므로 상담 제안/0턴 세션 재평가를 트리거한다.
             try {
                 eventPublisher.publishEvent(new VoiceReanalyzedEvent(voiceId, voice.getUser().getId()));
             } catch (Exception e) {
-                log.warn("VoiceReanalyzedEvent 발행 실패 (재분석 결과는 저장됨) - voiceId={}", voiceId, e);
+                log.atWarn().addKeyValue("voiceId", voiceId).addKeyValue("event", "VoiceReanalyzedEvent")
+                        .setCause(e).log("Analysis event publish failed");
             }
         } catch (Exception e) {
-            // 실패 시 기존 분석 결과 보존 (상태/데이터 변경 없음)
-            log.error("Gemini reanalysis failed for voiceId={} (기존 분석 결과 유지)", voiceId, e);
+            // 실패 시 기존 분석 결과 보존 (상태/데이터 변경 없음) — 처리한 실패라 WARN
+            log.atWarn().addKeyValue("voiceId", voiceId).addKeyValue("reason", e.getClass().getSimpleName())
+                    .setCause(e).log("Reanalysis failed");
         }
     }
 
@@ -243,7 +264,6 @@ public class GeminiVoiceAnalyzer {
 
             String fileUri = uploaded.uri().orElseThrow(
                     () -> new IllegalStateException("Gemini file URI is empty after upload"));
-            log.info("Gemini file uploaded: uri={}, mimeType={}, model={}", fileUri, mimeType, modelName);
 
             GenerateContentResponse response = client.models.generateContent(
                     modelName,

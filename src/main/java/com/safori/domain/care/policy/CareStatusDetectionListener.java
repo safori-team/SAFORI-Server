@@ -47,7 +47,8 @@ public class CareStatusDetectionListener {
         try {
             detector.evaluateCounselExtension(event.userId(), LocalDateTime.now());
         } catch (Exception e) {
-            log.error("추가 상담 반복 판정 실패 — userId={}", event.userId(), e);
+            log.atError().addKeyValue("userId", event.userId()).addKeyValue("reason", "COUNSEL_EXTENSION_REPEAT")
+                    .setCause(e).log("Care status detection failed");
         }
     }
 
@@ -55,7 +56,8 @@ public class CareStatusDetectionListener {
         try {
             detector.evaluateSameEmotion(userId, LocalDateTime.now());
         } catch (Exception e) {
-            log.error("동일 감정 반복 판정 실패 — userId={}", userId, e);
+            log.atError().addKeyValue("userId", userId).addKeyValue("reason", "SAME_EMOTION_REPEAT")
+                    .setCause(e).log("Care status detection failed");
         }
     }
 }

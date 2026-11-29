@@ -39,13 +39,13 @@ public class EmotionAnalysisLabelMapper {
 
         List<VoiceEmotionLabel> labels = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        int dropped = 0;
+        Set<String> dropped = new LinkedHashSet<>();
 
         for (JsonNode minor : minors) {
             String label = EmotionLabelStaticValues.normalizeLabel(minor.path("code").asText(null));
             if (label == null || label.isBlank()) continue;
             if (!EmotionLabelStaticValues.isKnownLabel(label)) {
-                dropped++;
+                dropped.add(label);
                 continue;
             }
             // uq_vel_voice_label(voice_id, label) — 중복 code가 오면 먼저 온 쪽만 남긴다.
@@ -59,8 +59,10 @@ public class EmotionAnalysisLabelMapper {
                     .build());
         }
 
-        if (dropped > 0) {
-            log.warn("소분류 응답에 표준 어휘 밖 code {}건 — 폐기. voiceId={}", dropped, voice.getId());
+        if (!dropped.isEmpty()) {
+            // codes: 버린 감정 코드. Lambda 와 서버 어휘 중 어느 쪽을 맞출지 판단할 때 본다
+            log.atWarn().addKeyValue("voiceId", voice.getId()).addKeyValue("count", dropped.size())
+                    .addKeyValue("codes", String.join(",", dropped)).log("Acoustic labels dropped");
         }
         return labels;
     }

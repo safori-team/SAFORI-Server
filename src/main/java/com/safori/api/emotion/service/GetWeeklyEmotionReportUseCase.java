@@ -66,8 +66,10 @@ public class GetWeeklyEmotionReportUseCase {
             reportMessage = openAiWeeklyReportClient.generateWeeklyReport(
                     UserHonorific.displayName(user), user.getGender(), weeklyEmotions);
         } catch (Exception e) {
-            log.warn("[WeeklyReport] OpenAI 리포트 생성 실패 - fallback 응답. userId={}, month={}, week={}",
-                    user.getId(), month, week, e);
+            // 캐시나 안내 문구로 응답한다
+            log.atWarn().addKeyValue("client", "weeklyReport").addKeyValue("userId", user.getId())
+                    .addKeyValue("month", month).addKeyValue("week", week)
+                    .addKeyValue("reason", e.getClass().getSimpleName()).setCause(e).log("OpenAI call failed");
             return cached != null ? cached.getReportMessage() : REPORT_UNAVAILABLE_MESSAGE;
         }
         return saveOrUpdate(cached, user, month, week, latestVoiceCompositeId, reportMessage).getReportMessage();

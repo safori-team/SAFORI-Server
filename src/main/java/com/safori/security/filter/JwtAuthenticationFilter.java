@@ -38,7 +38,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (ExpiredJwtException e) {
                 // 만료 → 401 → 앱이 재발급하는 정상 흐름
-                log.debug("JWT expired");
+                log.atDebug().log("JWT expired");
             } catch (Exception e) {
                 log.atWarn().addKeyValue("reason", e.getClass().getSimpleName()).log("JWT rejected");
             }

@@ -41,9 +41,6 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
     /** 수신 자체가 실패했을 때(자격증명·네트워크) 바쁜 루프를 막는 대기 시간. */
     private static final long RECEIVE_ERROR_BACKOFF_MS = 5_000L;
 
-    /** 폐기 메시지 본문을 로그에 남길 최대 길이. */
-    private static final int POISON_LOG_BODY_LIMIT = 2_000;
-
     /** 수신 실패가 이어질 때 ERROR 로그를 남길 주기(5초 백오프 × 60 ≈ 5분). */
     private static final int RECEIVE_ERROR_LOG_EVERY = 60;
 
@@ -64,14 +61,14 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
         worker = new Thread(this::pollLoop, "emotion-analysis-response-poller");
         worker.setDaemon(true);
         worker.start();
-        log.info("소분류 감정 분석 응답 폴러 시작 — queue={}", properties.getResponseQueueUrl());
+        log.atInfo().log("Acoustic response poller started");
     }
 
     @Override
     public void stop() {
         if (!running.compareAndSet(true, false)) return;
         if (worker != null) worker.interrupt();
-        log.info("소분류 감정 분석 응답 폴러 종료");
+        log.atInfo().log("Acoustic response poller stopped");
     }
 
     @Override
@@ -101,12 +98,10 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
     private void logReceiveFailure(Exception e) {
         boolean firstOrPeriodic = receiveFailures % RECEIVE_ERROR_LOG_EVERY == 0;
         receiveFailures++;
-        if (firstOrPeriodic) {
-            log.error("응답 큐 수신 실패 (누적 {}회) — {}초 후 재시도",
-                    receiveFailures, RECEIVE_ERROR_BACKOFF_MS / 1000, e);
-        } else {
-            log.debug("응답 큐 수신 실패 (누적 {}회)", receiveFailures, e);
-        }
+        (firstOrPeriodic ? log.atError() : log.atDebug())
+                .addKeyValue("failureCount", receiveFailures)
+                .setCause(e)
+                .log("Acoustic response receive failed");
     }
 
     private List<Message> receiveOnce() {
@@ -122,7 +117,7 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
         try {
             response = objectMapper.readValue(message.body(), EmotionAnalysisResponseMessage.class);
         } catch (Exception e) {
-            discardPoison("응답 메시지 역직렬화 실패", message, e);
+            discardPoison("UNREADABLE", message, e);
             return;
         }
 
@@ -130,24 +125,32 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
         try {
             result = resultApplier.apply(response);
         } catch (EmotionAnalysisContractException e) {
-            discardPoison("계약을 벗어난 응답", message, e);
+            discardPoison("CONTRACT_VIOLATION", message, e);
             return;
         } catch (Exception e) {
             // DB 장애 등 복구 가능한 실패 — 삭제하지 않아 Visibility Timeout 뒤 재수신된다.
-            log.error("응답 반영 실패 (ACK 안 함, 재수신 대기) — requestId={}", response.requestId(), e);
+            log.atError().addKeyValue("requestId", response.requestId()).setCause(e)
+                    .log("Acoustic response apply failed");
             return;
         }
 
         switch (result.outcome()) {
             case SETTLED -> {
-                log.info("소분류 감정 분석 반영 — requestId={}, voiceId={}, status={}",
-                        response.requestId(), result.voiceId(), response.processingStatus());
+                // durationMs: 요청 원장 생성부터 반영까지 (SQS 대기 + Lambda 처리)
+                log.atInfo()
+                        .addKeyValue("requestId", response.requestId())
+                        .addKeyValue("voiceId", result.voiceId())
+                        .addKeyValue("status", response.processingStatus())
+                        .addKeyValue("durationMs", result.durationMs())
+                        .log("Acoustic analysis applied");
                 // 삭제 전에 발행한다. 삭제가 실패해 재수신되면 DUPLICATE로 걸러져 중복 발송되지 않는다.
                 publishCompleted(response.requestId(), result.voiceId());
             }
-            case DUPLICATE -> log.info("이미 마감된 요청의 중복 응답 — requestId={}", response.requestId());
-            case UNKNOWN_REQUEST -> log.warn(
-                    "원장에 없는 request_id — 폐기(ACK). requestId={}", response.requestId());
+            case DUPLICATE -> log.atInfo().addKeyValue("requestId", response.requestId())
+                    .log("Acoustic response duplicated");
+            // 원장에 없는 request_id — 재수신해도 처리할 수 없어 ACK 한다
+            case UNKNOWN_REQUEST -> log.atWarn().addKeyValue("requestId", response.requestId())
+                    .log("Acoustic response unknown");
         }
         delete(message);
     }
@@ -157,15 +160,16 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
      *
      * <p>응답 큐에 DLQ가 없어 ACK하지 않으면 보관 기간 내내 같은 메시지가 되돌아온다.
      * 폐기해도 원문은 S3 {@code response_key}에 남고, 원장은 PENDING이라 타임아웃 스윕이
-     * 일기를 마감하므로 사용자 흐름은 끊기지 않는다. 조사용으로 본문을 남기되 길이를 제한한다
-     * (응답 본문에는 전사가 들어오지 않고 판정 결과·오류만 들어온다).
+     * 일기를 마감하므로 사용자 흐름은 끊기지 않는다. 본문은 AI 판정 결과라 로그에는 길이만 남기고,
+     * 원문은 S3 {@code response_key} 에서 본다.
      */
     private void discardPoison(String reason, Message message, Exception cause) {
-        String body = message.body() == null ? "" : message.body();
-        log.error("{} — 폐기(ACK). messageId={}, body={}{}",
-                reason, message.messageId(),
-                body.length() <= POISON_LOG_BODY_LIMIT ? body : body.substring(0, POISON_LOG_BODY_LIMIT),
-                body.length() <= POISON_LOG_BODY_LIMIT ? "" : "...(truncated)", cause);
+        log.atError()
+                .addKeyValue("reason", reason)
+                .addKeyValue("messageId", message.messageId())
+                .addKeyValue("textLength", message.body() == null ? 0 : message.body().length())
+                .setCause(cause)
+                .log("Acoustic response discarded");
         delete(message);
     }
 
@@ -174,8 +178,9 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
         try {
             eventPublisher.publishEvent(new VoiceAnalysisCompletedEvent(voiceId));
         } catch (Exception e) {
-            log.warn("VoiceAnalysisCompletedEvent 발행 실패 (분석 결과는 반영됨) — requestId={}",
-                    requestId, e);
+            log.atWarn().addKeyValue("requestId", requestId).addKeyValue("voiceId", voiceId)
+                    .addKeyValue("event", "VoiceAnalysisCompletedEvent").setCause(e)
+                    .log("Analysis event publish failed");
         }
     }
 
@@ -187,7 +192,8 @@ public class EmotionAnalysisResponsePoller implements SmartLifecycle {
                     .build());
         } catch (Exception e) {
             // 삭제 실패는 재수신으로 이어지지만 중복 처리는 원장이 막는다.
-            log.warn("응답 메시지 삭제 실패 — messageId={}", message.messageId(), e);
+            log.atWarn().addKeyValue("messageId", message.messageId()).setCause(e)
+                    .log("Acoustic response delete failed");
         }
     }
 

@@ -56,17 +56,21 @@ public class MindDiarySessionScheduler {
                 historyPort.findUntriggeredVoiceIds(since, props.getScanBatchSize());
         if (candidates.isEmpty()) return;
 
-        log.info("마음일기 제안 스캔 시작 — 후보 {}건, 정책={}", candidates.size(), props.getPolicy());
+        long startedAt = System.currentTimeMillis();
         int offered = 0;
         for (Long voiceId : candidates) {
             try {
                 if (offerIfEligible(voiceId)) offered++;
             } catch (Exception e) {
                 // 후보 하나가 실패해도 나머지는 처리한다. 다음 주기에 재시도된다.
-                log.error("마음일기 제안 생성 실패 — voiceId={}", voiceId, e);
+                log.atError().addKeyValue("voiceId", voiceId).setCause(e).log("Mind diary offer failed");
             }
         }
-        log.info("마음일기 제안 스캔 완료 — 후보 {}건 중 {}건 제안", candidates.size(), offered);
+        // count: 후보 수, successCount: 제안한 수
+        log.atInfo().addKeyValue("count", candidates.size()).addKeyValue("successCount", offered)
+                .addKeyValue("policy", props.getPolicy())
+                .addKeyValue("durationMs", System.currentTimeMillis() - startedAt)
+                .log("Mind diary scan run completed");
     }
 
     /** @return 제안을 실제로 기록했으면 true */
@@ -74,17 +78,18 @@ public class MindDiarySessionScheduler {
         MindDiaryTriggerEvaluator.Evaluation eval = evaluator.evaluate(voiceId);
         SessionTriggerDecision decision = eval.decision();
         if (!decision.create()) {
-            log.debug("제안 보류 — voiceId={}, reason={}", voiceId, decision.reasonCode());
+            log.atDebug().addKeyValue("voiceId", voiceId).addKeyValue("reason", decision.reasonCode())
+                    .log("Mind diary offer deferred");
             return false;
         }
         try {
             chatbotDomainService.recordOffer(eval.voice(), decision.reasonCode());
-            log.info("마음일기 상담 제안 — voiceId={}, user={}, reason={}",
-                    voiceId, eval.user().getUsername(), decision.reasonCode());
+            log.atInfo().addKeyValue("voiceId", voiceId).addKeyValue("userId", eval.user().getId())
+                    .addKeyValue("reason", decision.reasonCode()).log("Mind diary offered");
             return true;
         } catch (DataIntegrityViolationException dup) {
             // 원장 voice_id UNIQUE 위반 = 다른 인스턴스가 같은 일기로 먼저 제안. 정상 경합.
-            log.info("마음일기 제안 중복 감지 — 건너뜀. voiceId={}", voiceId);
+            log.atInfo().addKeyValue("voiceId", voiceId).log("Mind diary offer duplicated");
             return false;
         }
     }

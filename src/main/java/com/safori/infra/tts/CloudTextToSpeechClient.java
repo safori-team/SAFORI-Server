@@ -96,7 +96,7 @@ public class CloudTextToSpeechClient {
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RuntimeException e) {
-            log.warn("Cloud TTS 호출 실패 (voice={}, textLength={})", voice, text.length(), e);
+            // 로그는 호출측(SynthesizeSpeechUseCase)이 한 번만 남긴다
             throw new TextToSpeechException("Cloud TTS 호출에 실패했습니다.", e);
         }
 

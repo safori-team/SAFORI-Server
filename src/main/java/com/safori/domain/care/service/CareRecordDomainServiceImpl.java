@@ -12,6 +12,7 @@ import com.safori.domain.care.repository.CareRecipientRepository;
 import com.safori.domain.care.repository.CareRecordRepository;
 import com.safori.domain.organization.entity.OrganizationMember;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import static com.safori.domain.care.exception.CareHandler.RECORD_NOT_FOUND;
 import static com.safori.domain.care.exception.CareHandler.RECORD_NOT_PROCESSABLE;
 
+@Slf4j
 @Transactional
 @DomainService
 @RequiredArgsConstructor
@@ -41,6 +43,12 @@ public class CareRecordDomainServiceImpl implements CareRecordDomainService {
         CareRecord record = recordRepository.save(
                 CareRecord.detect(locked, reasonType, reasonMessage, detectedAt));
         locked.receive(record);
+        log.atInfo()
+                .addKeyValue("recordId", record.getId())
+                .addKeyValue("recipientId", locked.getId())
+                .addKeyValue("reason", reasonType)
+                .addKeyValue("status", record.getStatusCode())
+                .log("Care record raised");
         if (record.getStatusCode() == CareStatusCode.URGENT && !alreadyUrgent) {
             eventPublisher.publishEvent(new CareUrgentEnteredEvent(record.getId()));
         }

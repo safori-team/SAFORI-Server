@@ -80,7 +80,8 @@ public class GeminiChatbotClient {
      */
     public GeneratedReply generate(String prompt) {
         if (geminiClient.isEmpty()) {
-            log.warn("GeminiChatbotClient: no Gemini client configured, returning fallback");
+            log.atWarn().addKeyValue("client", "chatbot").addKeyValue("reason", "NOT_CONFIGURED")
+                    .log("Gemini call failed");
             return GeneratedReply.fallback();
         }
         try {
@@ -115,18 +116,21 @@ public class GeminiChatbotClient {
             // text()가 null을 주거나 예외를 던져 원인이 뭉개진다.
             String blockDetail = detectSafetyBlock(response);
             if (blockDetail != null) {
-                log.warn("GeminiChatbotClient: blocked by safety filter — {}", blockDetail);
+                log.atWarn().addKeyValue("reason", blockDetail).log("Gemini chatbot reply blocked");
                 return GeneratedReply.safetyBlocked(blockDetail);
             }
 
             String text = response.text();
             if (text == null || text.isBlank()) {
-                log.warn("GeminiChatbotClient: empty response, returning fallback");
+                log.atWarn().addKeyValue("client", "chatbot").addKeyValue("reason", "EMPTY_RESPONSE")
+                        .log("Gemini call failed");
                 return GeneratedReply.fallback();
             }
             return GeneratedReply.ok(objectMapper.readValue(text, DoranResponse.class).toReply());
         } catch (Exception e) {
-            log.error("GeminiChatbotClient.generate failed", e);
+            // 폴백 응답으로 처리했으므로 WARN
+            log.atWarn().addKeyValue("client", "chatbot").addKeyValue("reason", e.getClass().getSimpleName())
+                    .setCause(e).log("Gemini call failed");
             return GeneratedReply.fallback();
         }
     }

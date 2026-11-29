@@ -44,14 +44,15 @@ public class StaleChatReplyScheduler {
                 chatMessageAdaptor.queryStaleProcessing(LocalDateTime.now().minus(replyTimeout));
         if (stale.isEmpty()) return;
 
-        log.warn("응답 미확정 메시지 {}건 발견 — FAILED로 마감한다", stale.size());
+        // 응답이 오지 않은 메시지를 폴백 응답으로 FAILED 마감한다
+        log.atWarn().addKeyValue("count", stale.size()).log("Stale chat replies found");
         for (ChatMessage m : stale) {
             try {
                 // 폴백 응답을 채워 넣는다 — 앱이 빈 말풍선을 만나지 않도록
                 chatbotDomainService.settleMessage(m.getId(), ChatbotReply.fallback(), true);
             } catch (Exception e) {
                 // 한 건이 실패해도 나머지는 처리한다. 다음 주기에 재시도된다.
-                log.error("응답 미확정 메시지 마감 실패 — messageId={}", m.getId(), e);
+                log.atError().addKeyValue("messageId", m.getId()).setCause(e).log("Stale chat reply close failed");
             }
         }
     }

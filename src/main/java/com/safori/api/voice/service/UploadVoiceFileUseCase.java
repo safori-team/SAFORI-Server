@@ -13,10 +13,12 @@ import com.safori.domain.voice.exception.VoiceHandler;
 import com.safori.domain.voice.service.VoiceDomainService;
 import com.safori.infra.ai.gemini.GeminiVoiceAnalyzer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDate;
 import java.util.List;
 
+@Slf4j
 @UseCase
 @RequiredArgsConstructor
 public class UploadVoiceFileUseCase {
@@ -39,6 +41,7 @@ public class UploadVoiceFileUseCase {
         Voice voice = voiceDomainService.uploadVoiceFile(user, voiceKey);
         voiceDomainService.linkVoiceQuestion(voice, questionCategory, questionIndex);
 
+        log.atInfo().addKeyValue("voiceId", voice.getId()).addKeyValue("userId", user.getId()).log("Voice uploaded");
         geminiVoiceAnalyzer.analyzeAsync(voice.getId(), voiceKey);
 
         return voice.getId();

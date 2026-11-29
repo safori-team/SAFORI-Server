@@ -88,15 +88,16 @@ public class SendVoiceReframingMessageUseCase {
         try {
             analysis = geminiVoiceAnalyzer.transcribeAndAnalyze(request.voiceKey());
         } catch (Exception e) {
-            log.error("챗봇 음성 STT 실패 - sessionId={}, voiceKey={}",
-                    request.sessionId(), request.voiceKey(), e);
+            // voiceKey 에는 로그인 아이디가 들어 있어 남기지 않는다
+            log.atError().addKeyValue("sessionId", request.sessionId())
+                    .addKeyValue("reason", e.getClass().getSimpleName()).setCause(e).log("Chat voice STT failed");
             throw ChatbotHandler.VOICE_STT_FAILED;
         }
         String userInput = analysis.transcript();
         String address = UserHonorific.of(user);
 
         if (userInput == null || userInput.isBlank()) {
-            log.info("챗봇 음성 STT 결과 없음 — 안전 응답 반환. sessionId={}", request.sessionId());
+            log.atInfo().addKeyValue("sessionId", request.sessionId()).log("Chat voice STT empty");
             ChatbotReply safe = ChatbotReply.safeGeneric(address);
             String safeInput = ""; // 저장용: 인식된 텍스트 없음
             Long safeId = chatbotDomainService.appendMessage(
@@ -171,9 +172,9 @@ public class SendVoiceReframingMessageUseCase {
     }
 
     private void markCrisis(ChatSession session, CrisisVerdict verdict) {
-        // 발화 원문은 남기지 않는다 — 민감 정보이고 메시지 행에 이미 저장돼 있다
-        log.warn("CBT 상담 위기 가드레일 발동 — sessionId={}, trigger={}, detail={}",
-                session.getId(), verdict.trigger(), verdict.detail());
+        // 발화 원문도, 걸린 키워드(detail)도 남기지 않는다 — 민감 정보이고 메시지 행에 이미 저장돼 있다
+        log.atWarn().addKeyValue("sessionId", session.getId()).addKeyValue("reason", verdict.trigger())
+                .log("Crisis guardrail triggered");
         chatbotDomainService.closeSessionByCrisis(session.getId(), verdict.trigger());
     }
 }

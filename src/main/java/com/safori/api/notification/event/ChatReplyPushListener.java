@@ -34,8 +34,8 @@ public class ChatReplyPushListener {
         try {
             sendPushNotificationUseCase.execute(event.userId(), toMessage(event));
         } catch (Exception e) {
-            log.error("도란이 응답 푸시 실패 (silent) — userId={}, messageId={}",
-                    event.userId(), event.messageId(), e);
+            log.atError().addKeyValue("userId", event.userId()).addKeyValue("messageId", event.messageId())
+                    .setCause(e).log("Chat reply push failed");
         }
     }
 

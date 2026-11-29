@@ -27,7 +27,8 @@ public class AccessCatalogSynchronizer implements ApplicationRunner {
         try {
             synchronize();
         } catch (DataIntegrityViolationException e) {
-            log.info("권한 카탈로그를 다른 컨테이너가 먼저 동기화했다 — 다시 맞춘다");
+            // 다른 컨테이너가 먼저 동기화했다 — 다시 맞춘다
+            log.atInfo().log("Access catalog sync raced");
             synchronize();
         }
     }
@@ -35,7 +36,8 @@ public class AccessCatalogSynchronizer implements ApplicationRunner {
     private void synchronize() {
         int upgraded = provisioningService.upgradeTemplateRoles();
         if (upgraded > 0) {
-            log.info("옛 버전 템플릿으로 만든 기관 역할 {}개에 새 기본 권한을 넣었다", upgraded);
+            // 옛 버전 템플릿으로 만든 기관 역할에 새 기본 권한을 넣었다
+            log.atInfo().addKeyValue("count", upgraded).log("Template roles upgraded");
         }
     }
 }

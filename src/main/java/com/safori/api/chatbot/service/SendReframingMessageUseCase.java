@@ -130,9 +130,9 @@ public class SendReframingMessageUseCase {
     }
 
     private void markCrisis(ChatSession session, CrisisVerdict verdict) {
-        // 발화 원문은 남기지 않는다 — 민감 정보이고 메시지 행에 이미 저장돼 있다
-        log.warn("CBT 상담 위기 가드레일 발동 — sessionId={}, trigger={}, detail={}",
-                session.getId(), verdict.trigger(), verdict.detail());
+        // 발화 원문도, 걸린 키워드(detail)도 남기지 않는다 — 민감 정보이고 메시지 행에 이미 저장돼 있다
+        log.atWarn().addKeyValue("sessionId", session.getId()).addKeyValue("reason", verdict.trigger())
+                .log("Crisis guardrail triggered");
         chatbotDomainService.closeSessionByCrisis(session.getId(), verdict.trigger());
     }
 }

@@ -48,7 +48,8 @@ public class BackofficeTokenServiceImpl implements BackofficeTokenService {
     BackofficeTokenServiceImpl(String backofficeSecret, String userSecret, Clock clock) {
         this.clock = clock;
         if (!StringUtils.hasText(backofficeSecret)) {
-            log.info("token.secret-backoffice 미설정 — 백오피스 인증 비활성화 (백오피스·보호자 경로는 모두 401)");
+            // token.secret-backoffice 미설정 — 백오피스·보호자 경로는 모두 401
+            log.atWarn().log("Backoffice auth disabled");
             this.key = null;
             return;
         }
@@ -107,7 +108,7 @@ public class BackofficeTokenServiceImpl implements BackofficeTokenService {
             return Optional.of(new BackofficeTokenClaims(claims.getSubject(), organizationPublicId, authVersion,
                     AccountRole.valueOf(role)));
         } catch (JwtException | IllegalArgumentException e) {
-            log.debug("백오피스 토큰 거부: {}", e.getMessage());
+            log.atDebug().addKeyValue("reason", e.getClass().getSimpleName()).log("Backoffice token rejected");
             return Optional.empty();
         }
     }

@@ -50,7 +50,7 @@ public class DiaryAnalysisCompletedPushListener {
                     ));
             sendPushNotificationUseCase.execute(userId, message);
         } catch (Exception e) {
-            log.error("마음일기 분석 완료 푸시 실패 (silent) — voiceId={}", event.voiceId(), e);
+            log.atError().addKeyValue("voiceId", event.voiceId()).setCause(e).log("Analysis completed push failed");
         }
     }
 }

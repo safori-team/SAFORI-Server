@@ -52,10 +52,12 @@ public class S3Config {
 
     private AwsCredentialsProvider credentialsProvider() {
         if (accessKey != null && !accessKey.isBlank()) {
-            log.info("S3 클라이언트 — 정적 자격증명 사용, region={}", region);
+            log.atInfo().addKeyValue("client", "s3").addKeyValue("credentials", "static")
+                    .addKeyValue("region", region).log("AWS client configured");
             return StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey));
         }
-        log.info("S3 클라이언트 — 기본 자격증명 체인 사용, region={}", region);
+        log.atInfo().addKeyValue("client", "s3").addKeyValue("credentials", "default")
+                .addKeyValue("region", region).log("AWS client configured");
         return DefaultCredentialsProvider.create();
     }
 }

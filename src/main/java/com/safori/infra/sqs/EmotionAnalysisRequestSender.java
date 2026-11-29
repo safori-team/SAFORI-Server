@@ -63,7 +63,7 @@ public class EmotionAnalysisRequestSender {
                     .build());
         } catch (Exception e) {
             // 원장을 못 남기면 응답을 매칭할 수 없다 — 보내지 않고 Gemini 소분류로 마감시킨다.
-            log.error("소분류 감정 분석 요청 원장 저장 실패 — voiceId={}", voice.getId(), e);
+            log.atError().addKeyValue("voiceId", voice.getId()).setCause(e).log("Acoustic analysis request not saved");
             return false;
         }
 
@@ -83,17 +83,19 @@ public class EmotionAnalysisRequestSender {
                     .messageBody(body)
                     .build());
 
-            log.info("소분류 감정 분석 요청 전송 — requestId={}, voiceId={}", requestId, voice.getId());
+            log.atInfo().addKeyValue("requestId", requestId).addKeyValue("voiceId", voice.getId())
+                    .log("Acoustic analysis requested");
             return true;
         } catch (Exception e) {
             // 전송만 실패했으므로 Gemini 분석 결과는 그대로 살린다.
-            log.error("소분류 감정 분석 요청 전송 실패 — requestId={}, voiceId={}",
-                    requestId, voice.getId(), e);
+            log.atError().addKeyValue("requestId", requestId).addKeyValue("voiceId", voice.getId())
+                    .setCause(e).log("Acoustic analysis request failed");
             try {
                 request.markSendFailed();
                 requestAdaptor.save(request);
             } catch (Exception ex) {
-                log.error("요청 상태 SEND_FAILED 기록 실패 — requestId={}", requestId, ex);
+                log.atError().addKeyValue("requestId", requestId).setCause(ex)
+                        .log("Acoustic request status update failed");
             }
             return false;
         }

@@ -97,13 +97,15 @@ public class GeminiCrisisClassifier implements CrisisClassifier {
 
             String text = response.text();
             if (text == null || text.isBlank()) {
-                log.warn("GeminiCrisisClassifier: empty response");
+                log.atWarn().addKeyValue("client", "crisisClassifier").addKeyValue("reason", "EMPTY_RESPONSE")
+                        .log("Gemini call failed");
                 return CrisisAssessment.unavailable();
             }
             return sanitize(objectMapper.readValue(text, CrisisAssessment.class));
         } catch (Exception e) {
             // 분류기 장애가 전체 상담 장애가 되지 않도록 기존 상담 흐름으로 fail-open 한다.
-            log.error("GeminiCrisisClassifier.classify failed", e);
+            log.atWarn().addKeyValue("client", "crisisClassifier").addKeyValue("reason", e.getClass().getSimpleName())
+                    .setCause(e).log("Gemini call failed");
             return CrisisAssessment.unavailable();
         }
     }

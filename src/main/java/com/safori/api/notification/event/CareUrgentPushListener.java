@@ -29,7 +29,8 @@ public class CareUrgentPushListener {
         try {
             sendCarePushUseCase.execute(event.recordId(), CareNotificationType.URGENT_ENTERED);
         } catch (Exception e) {
-            log.error("즉시 확인 푸시 실패 (silent) — recordId={}", event.recordId(), e);
+            log.atError().addKeyValue("recordId", event.recordId()).addKeyValue("type", CareNotificationType.URGENT_ENTERED)
+                    .setCause(e).log("Care push failed");
         }
     }
 }

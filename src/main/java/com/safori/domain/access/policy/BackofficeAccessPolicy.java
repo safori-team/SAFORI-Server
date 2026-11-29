@@ -158,7 +158,7 @@ public class BackofficeAccessPolicy {
     private Optional<ActorPermission> resolve(Authentication authentication, String permission) {
         Optional<PermissionCode> code = PermissionCode.find(permission);
         if (code.isEmpty()) {
-            log.warn("알 수 없는 백오피스 권한 코드라 거부합니다: {}", permission);
+            log.atWarn().addKeyValue("permission", permission).log("Unknown permission rejected");
             return Optional.empty();
         }
         return BackofficeActor.from(authentication)

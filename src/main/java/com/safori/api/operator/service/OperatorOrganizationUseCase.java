@@ -151,8 +151,8 @@ public class OperatorOrganizationUseCase {
         OrganizationMember member = memberDomainService.invite(organization, admin, RoleTemplateCode.ORG_ADMIN, null);
         memberDomainService.approve(member, null);
 
-        log.info("운영자 기관 관리자 교체: organization={}, adminAccount={}",
-                organization.getPublicId(), admin.getAccountUuid());
+        log.atInfo().addKeyValue("organizationId", organization.getPublicId())
+                .addKeyValue("accountId", admin.getAccountUuid()).log("Organization admin replaced");
         return new ReplaceOrganizationAdminResponse(admin.getAccountUuid());
     }
 
@@ -223,7 +223,8 @@ public class OperatorOrganizationUseCase {
                 transactionTemplate.executeWithoutResult(status ->
                         changeRecipientStatus(organizationPublicId, careRecipientId, statusCode, reasonMessage));
             } catch (Exception e) {
-                log.error("예약한 대상자 상태 변경 실패 — recipient={}", careRecipientId, e);
+                log.atError().addKeyValue("recipientId", careRecipientId).setCause(e)
+                        .log("Scheduled recipient status change failed");
             }
         }, appliesAt);
         return new ChangeRecipientStatusResponse(LocalDateTime.now().plusMinutes(delayMinutes), true, null);
