@@ -49,6 +49,9 @@ module "safori" {
 
   emotion_analysis_image_uri = var.emotion_analysis_image_uri
   emotion_pipeline_enabled   = true
+
+  # alpha 에서 먼저 올려 부하 테스트로 확인한다. prod 는 확인 뒤 같은 값으로 맞춘다
+  emotion_orchestrator_max_concurrency = 5
 }
 
 output "safori" {

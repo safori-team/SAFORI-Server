@@ -95,7 +95,7 @@ resource "aws_lambda_function" "orchestrator" {
   }
 }
 
-# 옛 계정 설정: batch 1, 부분 실패 보고, 동시 실행 최대 2
+# batch 1, 부분 실패 보고. 동시 실행 상한은 환경별 변수 (옛 계정 설정은 2)
 resource "aws_lambda_event_source_mapping" "request" {
   event_source_arn        = aws_sqs_queue.request.arn
   function_name           = aws_lambda_function.orchestrator.arn
@@ -104,7 +104,7 @@ resource "aws_lambda_event_source_mapping" "request" {
   function_response_types = ["ReportBatchItemFailures"]
 
   scaling_config {
-    maximum_concurrency = 2
+    maximum_concurrency = var.emotion_orchestrator_max_concurrency
   }
 
   depends_on = [aws_iam_role_policy.orchestrator]

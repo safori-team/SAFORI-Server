@@ -77,6 +77,21 @@ variable "emotion_analysis_image_uri" {
   default     = ""
 }
 
+variable "emotion_orchestrator_max_concurrency" {
+  description = <<-EOT
+    요청 큐 → 오케스트레이터 동시 실행 상한. 오케스트레이터가 분석 함수를 동기로 기다리므로
+    실제 Lambda 동시 실행은 이 값의 2배가 되고, 같은 계정의 alpha·prod 가 계정 한도를 나눠 쓴다.
+    한도 2 일 때 일기 30건이 몰리면 마지막 건이 큐에서 약 230초 기다렸다(2026-12 부하 테스트).
+  EOT
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.emotion_orchestrator_max_concurrency >= 2 && var.emotion_orchestrator_max_concurrency <= 1000
+    error_message = "SQS 이벤트 소스의 maximum_concurrency 는 2~1000 이다."
+  }
+}
+
 # ── 공용 리소스 이름 (shared 스택) ───────────────────────────────────────────
 variable "github_repo" {
   type    = string
