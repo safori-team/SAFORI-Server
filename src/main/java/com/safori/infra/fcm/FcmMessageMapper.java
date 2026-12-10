@@ -1,5 +1,7 @@
 package com.safori.infra.fcm;
 
+import com.google.firebase.messaging.ApnsConfig;
+import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
@@ -22,6 +24,10 @@ class FcmMessageMapper {
                 .setNotification(Notification.builder()
                         .setTitle(message.title())
                         .setBody(message.body())
+                        .build())
+                // iOS는 aps.sound 가 없으면 무음으로 온다. Android 는 이 블록을 무시하고 채널 기본 소리를 쓴다.
+                .setApnsConfig(ApnsConfig.builder()
+                        .setAps(Aps.builder().setSound("default").build())
                         .build())
                 .putAllData(message.data())
                 .build();
