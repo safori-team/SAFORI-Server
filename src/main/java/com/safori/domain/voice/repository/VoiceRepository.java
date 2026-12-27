@@ -26,9 +26,13 @@ public interface VoiceRepository extends JpaRepository<Voice, Long> {
     void updateCreatedDate(@Param("voiceId") Long voiceId,
                            @Param("createdDate") LocalDateTime createdDate);
 
-    List<Voice> findByUser_UsernameAndCreatedDateBetween(String username,
-                                                         LocalDateTime start,
-                                                         LocalDateTime end);
+    @Query("select v from Voice v "
+            + "where v.user.username = :username and v.createdDate >= :start and v.createdDate < :end")
+    List<Voice> findByUsernameAndDiaryDateRange(
+            @Param("username") String username,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end
+    );
 
     /** 최근 N건 (홈화면 미리보기용) */
     List<Voice> findByUser_UsernameOrderByCreatedDateDesc(String username, Pageable pageable);

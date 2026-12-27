@@ -43,7 +43,7 @@ public class VoiceAdaptorImpl implements VoiceAdaptor {
     public List<Voice> queryByUsernameAndCreatedAt(String username, LocalDate createdAt) {
         LocalDateTime start = createdAt.atStartOfDay();
         LocalDateTime end = createdAt.plusDays(1).atStartOfDay();
-        return voiceRepository.findByUser_UsernameAndCreatedDateBetween(username, start, end);
+        return voiceRepository.findByUsernameAndDiaryDateRange(username, start, end);
     }
 
     @Override
