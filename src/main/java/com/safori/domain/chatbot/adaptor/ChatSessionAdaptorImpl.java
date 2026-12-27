@@ -23,6 +23,13 @@ public class ChatSessionAdaptorImpl implements ChatSessionAdaptor {
     }
 
     @Override
+    @Transactional
+    public ChatSession queryByIdForUpdate(String sessionId) {
+        return repository.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> ChatbotHandler.SESSION_NOT_FOUND);
+    }
+
+    @Override
     public Page<ChatSession> queryByUsername(String username, Pageable pageable) {
         return repository.findByUser_UsernameOrderByLastMessageAtDesc(username, pageable);
     }

@@ -18,6 +18,8 @@ import com.safori.domain.chatbot.entity.MindDiaryTriggerStatus;
 import com.safori.domain.chatbot.exception.ChatbotHandler;
 import com.safori.domain.chatbot.model.ChatbotReply;
 import com.safori.domain.chatbot.model.HistoryTurn;
+import com.safori.domain.chatbot.policy.ConversationTurnPolicy;
+import com.safori.domain.chatbot.policy.CrisisGuardrailPolicy;
 import com.safori.domain.chatbot.policy.MindDiaryTriggerEvaluator;
 import com.safori.domain.chatbot.repository.ChatSessionDiaryRepository;
 import com.safori.domain.chatbot.repository.MindDiaryTriggerRepository;
@@ -39,6 +41,8 @@ public class ChatbotDomainServiceImpl implements ChatbotDomainService {
 
     private final ChatSessionAdaptor chatSessionAdaptor;
     private final ChatMessageAdaptor chatMessageAdaptor;
+    private final ConversationTurnPolicy turnPolicy;
+    private final CrisisGuardrailPolicy crisisPolicy;
     private final ChatSessionDiaryRepository chatSessionDiaryRepository;
     private final MindDiaryTriggerRepository mindDiaryTriggerRepository;
     private final MindDiaryTriggerEvaluator evaluator;
@@ -104,7 +108,15 @@ public class ChatbotDomainServiceImpl implements ChatbotDomainService {
     @Transactional
     public Long beginMessage(String sessionId, String userInput,
                              MessageOrigin origin, String voiceKey) {
-        ChatSession session = chatSessionAdaptor.queryById(sessionId);
+        // 사전 검사나 음성 인식 중 다른 요청이 먼저 시작하거나 상담이 종료될 수 있다.
+        // 첫 조회에서 상담 행을 잠그고 PROCESSING 저장을 커밋할 때까지 같은 상담의 전송을 직렬화한다.
+        ChatSession session = chatSessionAdaptor.queryByIdForUpdate(sessionId);
+        if (chatMessageAdaptor.existsProcessingBySessionId(sessionId)) {
+            throw ChatbotHandler.REPLY_IN_PROGRESS;
+        }
+        crisisPolicy.verifyNotCrisisClosed(session);
+        turnPolicy.verifyCanSendAndGetTurn(session);
+
         ChatMessage saved = chatMessageAdaptor.save(ChatMessage.builder()
                 .session(session)
                 .userInput(userInput)
