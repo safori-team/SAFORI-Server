@@ -11,6 +11,8 @@ import com.safori.infra.ai.gemini.GeminiVoiceAnalyzer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -24,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class ReportVoiceEmotionUseCaseTest {
@@ -33,15 +36,27 @@ class ReportVoiceEmotionUseCaseTest {
     @Mock GeminiVoiceAnalyzer geminiVoiceAnalyzer;
     @InjectMocks ReportVoiceEmotionUseCase useCase;
 
-    private Voice voiceOf(String username, String voiceKey) {
-        User user = User.builder().username(username).build();
-        return Voice.builder().id(1L).user(user).voiceKey(voiceKey).build();
+    private Voice voiceWithStatus(Voice.AnalysisStatus status) {
+        User user = User.builder().username("owner").build();
+        return Voice.builder().id(1L).user(user).voiceKey("voices/owner/k.m4a").analysisStatus(status).build();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Voice.AnalysisStatus.class, names = {"PROCESSING", "FAILED"})
+    @DisplayName("분석 중이거나 분석에 실패한 일기는 신고를 저장하거나 재분석하지 않는다")
+    void execute_analysisNotCompleted_rejectsReport(Voice.AnalysisStatus status) {
+        given(voiceAdaptor.queryOwnedById(1L, "owner")).willReturn(voiceWithStatus(status));
+
+        assertThatThrownBy(() -> useCase.execute(1L, "owner", EmotionType.SAD, null))
+                .isSameAs(VoiceHandler.ANALYSIS_NOT_COMPLETED);
+
+        verifyNoInteractions(voiceEmotionReportAdaptor, geminiVoiceAnalyzer);
     }
 
     @Test
     @DisplayName("최초 신고 - 일기의 user 로 저장 후 재분석 비동기 트리거")
     void execute_firstReport_savesAndTriggersReanalysis() {
-        Voice voice = voiceOf("owner", "voices/owner/k.m4a");
+        Voice voice = voiceWithStatus(Voice.AnalysisStatus.COMPLETED);
         given(voiceAdaptor.queryOwnedById(1L, "owner")).willReturn(voice);
         given(voiceEmotionReportAdaptor.findByVoiceIdAndUsername(1L, "owner")).willReturn(Optional.empty());
 
@@ -56,7 +71,7 @@ class ReportVoiceEmotionUseCaseTest {
     @Test
     @DisplayName("재신고 - 기존 신고 덮어쓰기 후 재분석 트리거")
     void execute_reReport_updatesAndTriggersReanalysis() {
-        Voice voice = voiceOf("owner", "voices/owner/k.m4a");
+        Voice voice = voiceWithStatus(Voice.AnalysisStatus.COMPLETED);
         VoiceEmotionReport existing = org.mockito.Mockito.mock(VoiceEmotionReport.class);
         given(voiceAdaptor.queryOwnedById(1L, "owner")).willReturn(voice);
         given(voiceEmotionReportAdaptor.findByVoiceIdAndUsername(1L, "owner")).willReturn(Optional.of(existing));
@@ -74,9 +89,8 @@ class ReportVoiceEmotionUseCaseTest {
         given(voiceAdaptor.queryOwnedById(1L, "attacker")).willThrow(VoiceHandler.NO_PERMISSION);
 
         assertThatThrownBy(() -> useCase.execute(1L, "attacker", EmotionType.SAD, "msg"))
-                .isInstanceOf(VoiceHandler.class);
+                .isSameAs(VoiceHandler.NO_PERMISSION);
 
-        verify(geminiVoiceAnalyzer, never()).reanalyzeAsync(any(), any(), any(), any());
-        verify(voiceEmotionReportAdaptor, never()).save(any(VoiceEmotionReport.class));
+        verifyNoInteractions(voiceEmotionReportAdaptor, geminiVoiceAnalyzer);
     }
 }

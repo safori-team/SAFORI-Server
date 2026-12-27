@@ -75,9 +75,9 @@ public class VoiceApiController {
     }
 
     @Operation(operationId = "reportVoiceEmotion", summary = "AI 감정 분석 결과 오류 신고",
-            description = "AI가 분석한 감정이 실제와 다를 때 사용자가 실제 감정을 신고합니다. 동일 voiceId 재신고 시 기존 내용을 덮어씁니다. (보호 엔드포인트)")
+            description = "분석이 완료된 본인 일기의 감정만 정정할 수 있습니다. 같은 일기에 다시 신고하면 기존 내용을 덮어씁니다. (보호 엔드포인트)")
     @ApiResponse(responseCode = "200", description = "신고 접수 성공 — result: null")
-    @ApiResponse(responseCode = "400", description = "- `4150`: 존재하지 않는 음성파일 / `4151`: 접근권한 없음")
+    @ApiResponse(responseCode = "400", description = "- `4150`: 존재하지 않는 음성파일 / `4151`: 접근권한 없음 / `4152`: 분석 미완료")
     @PostMapping("/{voiceId}/report")
     public ApiResponseDto<Void> reportVoiceEmotion(@PathVariable Long voiceId,
                                                    @UserCode String username,

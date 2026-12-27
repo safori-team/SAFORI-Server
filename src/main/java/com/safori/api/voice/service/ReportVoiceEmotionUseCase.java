@@ -6,6 +6,7 @@ import com.safori.domain.voice.adaptor.VoiceAdaptor;
 import com.safori.domain.voice.adaptor.VoiceEmotionReportAdaptor;
 import com.safori.domain.voice.entity.Voice;
 import com.safori.domain.voice.entity.VoiceEmotionReport;
+import com.safori.domain.voice.exception.VoiceHandler;
 import com.safori.infra.ai.gemini.GeminiVoiceAnalyzer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,9 @@ public class ReportVoiceEmotionUseCase {
     @Transactional
     public void execute(Long voiceId, String username, EmotionType reportedEmotion, String message) {
         Voice voice = voiceAdaptor.queryOwnedById(voiceId, username);
+        if (voice.getAnalysisStatus() != Voice.AnalysisStatus.COMPLETED) {
+            throw VoiceHandler.ANALYSIS_NOT_COMPLETED;
+        }
 
         voiceEmotionReportAdaptor.findByVoiceIdAndUsername(voiceId, username)
                 .ifPresentOrElse(
