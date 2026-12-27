@@ -34,6 +34,12 @@ public class UserAdaptorImpl implements UserAdaptor {
     }
 
     @Override
+    public User queryUserByUsernameForUpdate(String username) {
+        return userRepository.findByUsernameForUpdate(username)
+                .orElseThrow(() -> NOT_FOUND);
+    }
+
+    @Override
     public User queryUserByUserUuid(String userUuid) {
         return userRepository.findByUserUuid(userUuid)
                 .orElseThrow(() -> NOT_FOUND);

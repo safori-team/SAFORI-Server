@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,7 +40,8 @@ class UploadVoiceFileUseCaseTest {
     @Mock Voice voice;
 
     private UploadVoiceFileUseCase useCase() {
-        return new UploadVoiceFileUseCase(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer);
+        return new UploadVoiceFileUseCase(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer,
+                TransactionOperations.withoutTransaction());
     }
 
     @Test
@@ -50,7 +53,7 @@ class UploadVoiceFileUseCaseTest {
         int index = 0;
 
         given(voiceAdaptor.queryByUsernameAndCreatedAt(eq(username), any(LocalDate.class))).willReturn(List.of());
-        given(userAdaptor.queryUserByUsername(username)).willReturn(user);
+        given(userAdaptor.queryUserByUsernameForUpdate(username)).willReturn(user);
         given(voiceDomainService.uploadVoiceFile(user, voiceKey)).willReturn(voice);
         given(voice.getId()).willReturn(1L);
 
@@ -69,7 +72,7 @@ class UploadVoiceFileUseCaseTest {
                 useCase().execute("testUser", QuestionCategory.EMOTION, 999, "voices/u/uuid.m4a"))
                 .isInstanceOf(QuestionHandler.class);
 
-        verify(userAdaptor, never()).queryUserByUsername("testUser");
+        verifyNoInteractions(userAdaptor);
         verify(voiceDomainService, never()).uploadVoiceFile(user, "voices/u/uuid.m4a");
     }
 
@@ -84,8 +87,10 @@ class UploadVoiceFileUseCaseTest {
                 useCase().execute(username, QuestionCategory.EMOTION, 0, "voices/testUser/uuid.m4a"))
                 .isSameAs(VoiceHandler.ALREADY_EXISTS_TODAY);
 
-        verify(userAdaptor, never()).queryUserByUsername(username);
-        verify(voiceDomainService, never()).uploadVoiceFile(any(), any());
+        var order = inOrder(userAdaptor, voiceAdaptor);
+        order.verify(userAdaptor).queryUserByUsernameForUpdate(username);
+        order.verify(voiceAdaptor).queryByUsernameAndCreatedAt(eq(username), any(LocalDate.class));
+        verifyNoInteractions(voiceDomainService, geminiVoiceAnalyzer);
     }
 
     @Test
@@ -95,6 +100,6 @@ class UploadVoiceFileUseCaseTest {
                 useCase().execute("testUser", QuestionCategory.EMOTION, 0, "voices/other/uuid.m4a"))
                 .isSameAs(VoiceHandler.NO_PERMISSION);
 
-        verifyNoInteractions(voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer);
+        verifyNoInteractions(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer);
     }
 }

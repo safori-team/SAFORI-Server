@@ -13,6 +13,8 @@ public interface UserAdaptor {
 
     User queryUserByUsername(String username);
 
+    User queryUserByUsernameForUpdate(String username);
+
     User queryUserByUserUuid(String userUuid);
 
     boolean existsByUsername(String username);
