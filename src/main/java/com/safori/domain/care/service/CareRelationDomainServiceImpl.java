@@ -83,14 +83,14 @@ public class CareRelationDomainServiceImpl implements CareRelationDomainService 
     public GuardianRecipientLink linkGuardian(CareRecipient recipient, OrganizationMember guardian,
                                               OrganizationMember linkedBy) {
         CareRecipient locked = lockActive(recipient);
-        OrganizationMember currentGuardian = reload(guardian);
+        // 첫 연결에는 잠글 연결 행이 없다. 서로 다른 어르신에게 동시에 연결하지 못하도록 보호자 구성원 행을 잠근다.
+        OrganizationMember currentGuardian = memberRepository.findByIdForUpdate(guardian.getId())
+                .orElseThrow(() -> new IllegalStateException("존재하지 않는 구성원입니다: " + guardian.getId()));
         Organization.requireMembers(locked.getOrganization(), currentGuardian, linkedBy);
         if (!permissionResolver.resolve(currentGuardian).hasScope(DataScope.LINKED_RECIPIENT)) {
             throw GUARDIAN_NOT_LINKABLE;
         }
-        // 보호자는 대상자 한 명에만 연결된다. 보호자의 현재 연결을 잠그고 확인한다.
-        // ponytail: 현재 연결이 하나도 없으면 잠글 행이 없어, 같은 보호자를 두 대상자에 동시에 연결하면 둘 다 들어갈 수 있다.
-        // 관리자 한 명이 하는 드문 작업이라 두고, 문제가 되면 보호자 구성원 행을 잠근다.
+        // REPEATABLE READ에서도 앞선 요청이 커밋한 연결을 볼 수 있도록 잠금 조회한다.
         if (guardianLinkRepository.findCurrentByGuardianForUpdate(currentGuardian).stream()
                 .anyMatch(link -> !link.getRecipient().getId().equals(locked.getId()))) {
             throw GUARDIAN_ALREADY_LINKED;
@@ -137,7 +137,7 @@ public class CareRelationDomainServiceImpl implements CareRelationDomainService 
                 .orElseThrow(() -> new IllegalStateException("존재하지 않는 어르신입니다: " + recipient.getId()));
     }
 
-    /** 넘겨받은 인스턴스가 옛 상태이거나 준영속이어도, 배정·연결 가능 여부는 현재 상태로 판단한다. */
+    /** 넘겨받은 인스턴스가 옛 상태이거나 준영속이어도, 배정 가능 여부는 현재 상태로 판단한다. */
     private OrganizationMember reload(OrganizationMember member) {
         return memberRepository.findById(member.getId())
                 .orElseThrow(() -> new IllegalStateException("존재하지 않는 구성원입니다: " + member.getId()));

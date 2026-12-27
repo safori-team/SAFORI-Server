@@ -21,6 +21,7 @@ import com.safori.domain.organization.repository.OrganizationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -153,13 +155,17 @@ class CareRelationDomainServiceImplTest {
     @DisplayName("보호자 연결: 연결 범위 권한이 있으면 새로 연결하고, 이미 연결돼 있으면 그대로 돌려준다")
     void linkGuardian() {
         givenLocked(recipient);
-        givenStored(guardian);
+        given(memberRepository.findByIdForUpdate(guardian.getId())).willReturn(Optional.of(guardian));
         given(permissionResolver.resolve(guardian)).willReturn(GUARDIAN_PERMISSIONS);
         given(guardianLinkRepository.findCurrentByRecipientAndGuardianForUpdate(recipient, guardian))
                 .willReturn(List.of());
         given(guardianLinkRepository.save(any(GuardianRecipientLink.class))).willAnswer(invocation -> invocation.getArgument(0));
 
         GuardianRecipientLink link = careRelationService.linkGuardian(recipient, guardian, admin);
+        InOrder locks = inOrder(recipientRepository, memberRepository, guardianLinkRepository);
+        locks.verify(recipientRepository).findByIdForUpdate(recipient.getId());
+        locks.verify(memberRepository).findByIdForUpdate(guardian.getId());
+        locks.verify(guardianLinkRepository).findCurrentByGuardianForUpdate(guardian);
         assertThat(link.getGuardian()).isEqualTo(guardian);
         assertThat(link.isActive()).isTrue();
 
@@ -172,7 +178,7 @@ class CareRelationDomainServiceImplTest {
     @DisplayName("연결 범위 권한이 없는 담당자는 보호자로 연결할 수 없다")
     void workerCannotBeLinkedAsGuardian() {
         givenLocked(recipient);
-        givenStored(worker);
+        given(memberRepository.findByIdForUpdate(worker.getId())).willReturn(Optional.of(worker));
         given(permissionResolver.resolve(worker)).willReturn(WORKER_PERMISSIONS);
 
         assertThatThrownBy(() -> careRelationService.linkGuardian(recipient, worker, admin))
