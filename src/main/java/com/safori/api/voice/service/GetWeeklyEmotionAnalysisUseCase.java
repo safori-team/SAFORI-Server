@@ -73,14 +73,15 @@ public class GetWeeklyEmotionAnalysisUseCase {
                 ? weekStart.plusDays(7)
                 : rangeEndExclusive;
 
+        // 일기 작성일 기준. composite.createdDate 는 분석(재분석) 시각이라 다른 날로 밀릴 수 있다.
         Map<LocalDate, List<VoiceComposite>> byDate = composites.stream()
-                .collect(Collectors.groupingBy(vc -> vc.getCreatedDate().toLocalDate()));
+                .collect(Collectors.groupingBy(vc -> vc.getVoice().getCreatedDate().toLocalDate()));
 
         List<WeekDayEmotion> result = new ArrayList<>();
         for (LocalDate date = weekStart; date.isBefore(endDateExclusive); date = date.plusDays(1)) {
             VoiceComposite daily = byDate.getOrDefault(date, List.of()).stream()
                     .max(Comparator
-                            .comparing(VoiceComposite::getCreatedDate)
+                            .comparing((VoiceComposite vc) -> vc.getVoice().getCreatedDate())
                             .thenComparing(VoiceComposite::getId))
                     .orElse(null);
 

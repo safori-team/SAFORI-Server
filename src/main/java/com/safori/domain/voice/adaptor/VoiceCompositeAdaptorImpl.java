@@ -19,13 +19,13 @@ public class VoiceCompositeAdaptorImpl implements VoiceCompositeAdaptor {
     @Override
     @Transactional(readOnly = true)
     public List<VoiceComposite> queryByUsernameAndDateRange(String username, LocalDateTime start, LocalDateTime end) {
-        return voiceCompositeRepository.findByVoice_User_UsernameAndCreatedDateBetween(username, start, end);
+        return voiceCompositeRepository.findByUsernameAndDiaryDateRange(username, start, end);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Long> queryDistinctUserIdsByDateRange(LocalDateTime start, LocalDateTime end) {
-        return voiceCompositeRepository.findDistinctUserIdsByCreatedDateRange(start, end);
+        return voiceCompositeRepository.findDistinctUserIdsByDiaryDateRange(start, end);
     }
 
     @Override
