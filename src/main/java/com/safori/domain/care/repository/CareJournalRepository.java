@@ -3,6 +3,7 @@ package com.safori.domain.care.repository;
 import com.safori.domain.care.entity.CareJournal;
 import com.safori.domain.care.entity.CareRecipient;
 import com.safori.domain.care.model.JournalListRow;
+import com.safori.domain.organization.entity.OrganizationMember;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -18,6 +19,8 @@ public interface CareJournalRepository extends JpaRepository<CareJournal, Long> 
 
     @EntityGraph(attributePaths = {"writer", "writer.account"})
     Optional<CareJournal> findByRecipientAndPublicId(CareRecipient recipient, String publicId);
+
+    boolean existsByRecipientAndWriterAndRequestId(CareRecipient recipient, OrganizationMember writer, String requestId);
 
     /** 최근 조치 기록: 확인 일시 최신순(같으면 작성 순서 역순). */
     @EntityGraph(attributePaths = {"writer", "writer.account"})

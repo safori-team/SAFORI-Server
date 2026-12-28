@@ -742,6 +742,7 @@ create table if not exists care_journal
     public_id                  varchar(36) not null,
     recipient_id               bigint      not null,
     writer_member_id           bigint      not null,
+    request_id                 varchar(36) null,
     confirmed_at               datetime(6) not null,
     record_id                  bigint      null,
     status_code_snapshot       varchar(16) null,
@@ -750,6 +751,8 @@ create table if not exists care_journal
     guardian_visible           bit         not null,
     constraint uq_cj_public_id
     unique (public_id),
+    constraint uq_cj_request
+    unique (recipient_id, writer_member_id, request_id),
     constraint fk_cj_recipient
     foreign key (recipient_id) references care_recipient (recipient_id),
     constraint fk_cj_writer

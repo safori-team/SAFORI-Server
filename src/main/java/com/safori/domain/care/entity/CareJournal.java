@@ -40,7 +40,10 @@ import java.util.UUID;
 @AllArgsConstructor
 @SuperBuilder
 @Table(name = "care_journal",
-        uniqueConstraints = @UniqueConstraint(name = "uq_cj_public_id", columnNames = "public_id"),
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uq_cj_public_id", columnNames = "public_id"),
+                @UniqueConstraint(name = "uq_cj_request", columnNames = {"recipient_id", "writer_member_id", "request_id"})
+        },
         indexes = @Index(name = "idx_cj_recipient_confirmed", columnList = "recipient_id, confirmed_at"))
 public class CareJournal extends BaseTimeEntity {
 
@@ -51,6 +54,10 @@ public class CareJournal extends BaseTimeEntity {
 
     @Column(name = "public_id", nullable = false, updatable = false, length = 36)
     private String publicId;
+
+    /** 저장 요청의 UUID. 기존 일지와 키 없이 보낸 요청은 NULL이므로 같은 시각에도 여러 건을 기록할 수 있다. */
+    @Column(name = "request_id", updatable = false, length = 36)
+    private String requestId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "recipient_id", nullable = false, foreignKey = @ForeignKey(name = "fk_cj_recipient"))
@@ -89,10 +96,11 @@ public class CareJournal extends BaseTimeEntity {
     private List<CareJournalSelection> selections = new ArrayList<>();
 
     public static CareJournal write(CareRecipient recipient, OrganizationMember writer, LocalDateTime confirmedAt,
-                                    String memo, boolean guardianVisible) {
+                                    String memo, boolean guardianVisible, UUID requestId) {
         CareRecord current = recipient.getCurrentRecord();
         return CareJournal.builder()
                 .publicId(UUID.randomUUID().toString())
+                .requestId(requestId == null ? null : requestId.toString())
                 .recipient(recipient)
                 .writer(writer)
                 .confirmedAt(confirmedAt)
