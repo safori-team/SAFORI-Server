@@ -17,7 +17,8 @@ public interface VoiceEmotionLabelRepository extends JpaRepository<VoiceEmotionL
     List<VoiceEmotionLabel> findByVoice_IdIn(List<Long> voiceIds);
 
     /**
-     * 특정 월의 세부 감정 집계 (버블차트용).
+     * 분석이 끝난 일기의 월별 세부 감정 집계 (버블차트용).
+     * 분석 중에 임시로 저장한 레이블은 관련 일기와 집계 양쪽에서 제외한다.
      * label별 등장 횟수(다이어리 수)와 평균 intensity 반환.
      * Object[] = { label(String), category(String), diaryCount(Long), avgIntensity(Double) }
      */
@@ -28,6 +29,7 @@ public interface VoiceEmotionLabelRepository extends JpaRepository<VoiceEmotionL
             FROM VoiceEmotionLabel vel
             JOIN vel.voice v
             WHERE v.user.username = :username
+              AND v.analysisStatus = com.safori.domain.voice.entity.Voice.AnalysisStatus.COMPLETED
               AND YEAR(v.createdDate)  = :year
               AND MONTH(v.createdDate) = :month
             GROUP BY vel.label, vel.category
@@ -40,7 +42,7 @@ public interface VoiceEmotionLabelRepository extends JpaRepository<VoiceEmotionL
     );
 
     /**
-     * 특정 월 + 특정 label을 가진 Voice 목록 조회 (일기 리스트용).
+     * 특정 월과 레이블에 해당하는 분석 완료 일기 목록 조회.
      * 최신순 정렬.
      */
     @Query("""
@@ -48,6 +50,7 @@ public interface VoiceEmotionLabelRepository extends JpaRepository<VoiceEmotionL
             FROM VoiceEmotionLabel vel
             JOIN vel.voice v
             WHERE v.user.username = :username
+              AND v.analysisStatus = com.safori.domain.voice.entity.Voice.AnalysisStatus.COMPLETED
               AND vel.label        = :label
               AND YEAR(v.createdDate)  = :year
               AND MONTH(v.createdDate) = :month
