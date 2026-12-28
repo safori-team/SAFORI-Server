@@ -34,7 +34,6 @@ public class GetWeeklyEmotionReportUseCase {
 
     public String execute(String username, String month, int week, List<WeekDayEmotion> weeklyEmotions, List<VoiceComposite> composites) {
         User user = userAdaptor.queryUserByUsername(username);
-        // 가장 최근에 업데이트 된 주간 데이터 있는지 확인
         Long latestVoiceCompositeId = composites.stream()
                 .max(Comparator
                         .comparing(VoiceComposite::getCreatedDate)
@@ -42,19 +41,22 @@ public class GetWeeklyEmotionReportUseCase {
                 .map(VoiceComposite::getId)
                 .orElse(null);
 
-        // 기존에 리포트 작성한 데이터 불러오기(업데이트 시간 비교용)
         WeeklyEmotionReport cached = weeklyEmotionReportRepository
                 .findByUser_IdAndReportMonthAndReportWeek(user.getId(), month, week)
                 .orElse(null);
 
-        if (latestVoiceCompositeId == null) {
+        if (latestVoiceCompositeId == null || weeklyEmotions.stream().noneMatch(day -> day.getEmotionType() != null)) {
             if (cached != null && cached.getLatestVoiceCompositeId() == null) {
-                return cached.getReportMessage();
+                return NO_DATA_MESSAGE;
             }
-            return saveOrUpdate(cached, user, month, week, null, NO_DATA_MESSAGE).getReportMessage();
+            return saveOrUpdate(cached, user, month, week, null, null, NO_DATA_MESSAGE).getReportMessage();
         }
 
-        if (cached != null && Objects.equals(cached.getLatestVoiceCompositeId(), latestVoiceCompositeId)) {
+        // 이전 일기를 삭제해도 최신 ID는 그대로일 수 있다. 입력을 확인할 수 없는 기존 캐시도 다시 생성한다.
+        String displayName = UserHonorific.displayName(user);
+        String inputFingerprint = OpenAiWeeklyReportClient.inputFingerprint(displayName, user.getGender(), weeklyEmotions);
+        if (cached != null && Objects.equals(cached.getLatestVoiceCompositeId(), latestVoiceCompositeId)
+                && inputFingerprint.equals(cached.getInputFingerprint())) {
             return cached.getReportMessage();
         }
 
@@ -64,15 +66,14 @@ public class GetWeeklyEmotionReportUseCase {
         String reportMessage;
         try {
             reportMessage = openAiWeeklyReportClient.generateWeeklyReport(
-                    UserHonorific.displayName(user), user.getGender(), weeklyEmotions);
+                    displayName, user.getGender(), weeklyEmotions);
         } catch (Exception e) {
-            // 캐시나 안내 문구로 응답한다
             log.atWarn().addKeyValue("client", "weeklyReport").addKeyValue("userId", user.getId())
                     .addKeyValue("month", month).addKeyValue("week", week)
                     .addKeyValue("reason", e.getClass().getSimpleName()).setCause(e).log("OpenAI call failed");
-            return cached != null ? cached.getReportMessage() : REPORT_UNAVAILABLE_MESSAGE;
+            return REPORT_UNAVAILABLE_MESSAGE;
         }
-        return saveOrUpdate(cached, user, month, week, latestVoiceCompositeId, reportMessage).getReportMessage();
+        return saveOrUpdate(cached, user, month, week, latestVoiceCompositeId, inputFingerprint, reportMessage).getReportMessage();
     }
 
     private WeeklyEmotionReport saveOrUpdate(WeeklyEmotionReport cached,
@@ -80,9 +81,10 @@ public class GetWeeklyEmotionReportUseCase {
                                              String month,
                                              int week,
                                              Long latestVoiceCompositeId,
+                                             String inputFingerprint,
                                              String reportMessage) {
         if (cached != null) {
-            cached.update(latestVoiceCompositeId, reportMessage);
+            cached.update(latestVoiceCompositeId, inputFingerprint, reportMessage);
             return weeklyEmotionReportRepository.save(cached);
         }
 
@@ -91,6 +93,7 @@ public class GetWeeklyEmotionReportUseCase {
                 .reportMonth(month)
                 .reportWeek(week)
                 .latestVoiceCompositeId(latestVoiceCompositeId)
+                .inputFingerprint(inputFingerprint)
                 .reportMessage(reportMessage)
                 .build();
         return weeklyEmotionReportRepository.save(created);

@@ -25,6 +25,10 @@ public class OpenAiMonthlyReportClient {
     @Value("${openai.model:gpt-4o-mini}")
     private String model;
 
+    public static String inputFingerprint(String userName, Gender gender, Map<EmotionType, Long> counts) {
+        return ReportInputFingerprint.of(monthlySystemPrompt(), buildUserPrompt(userName, gender, counts));
+    }
+
     public String generateMonthlyReport(String userName, Gender gender, Map<EmotionType, Long> counts) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("OPENAI_API_KEY is not configured");
@@ -60,7 +64,7 @@ public class OpenAiMonthlyReportClient {
         return content;
     }
 
-    private String monthlySystemPrompt() {
+    private static String monthlySystemPrompt() {
         return "너는 노년층 혹은 장애인 케어 서비스의 감정 코치다. 한국어로 공감적이고 자연스럽게, 1~3문장으로 " +
                 "월간 감정 빈도 특성을 반드시 요약해라. 데이터가 적어도 관찰 가능한 내용을 바탕으로 요약을 제공해야 한다. " +
                 "추측하지 말고 관찰적인 표현만 사용하고, 과장 없이 사실 중심으로 서술해라. 조언은 최소화하고 관찰 결과에 집중해라. " +
@@ -69,7 +73,7 @@ public class OpenAiMonthlyReportClient {
                 "사용자를 지칭할 때는 사용자 프롬프트에 주어진 호칭을 그대로 사용한다.";
     }
 
-    private String buildUserPrompt(String userName, Gender gender, Map<EmotionType, Long> counts) {
+    private static String buildUserPrompt(String userName, Gender gender, Map<EmotionType, Long> counts) {
         String address = UserHonorific.of(userName, gender);
         Map<String, Integer> normalizedCounts = normalizeCounts(counts);
         int total = normalizedCounts.values().stream().mapToInt(Integer::intValue).sum();
@@ -98,7 +102,7 @@ public class OpenAiMonthlyReportClient {
                 "순위나 비율과 모순되는 표현은 사용하지 마.";
     }
 
-    private Map<String, Integer> normalizeCounts(Map<EmotionType, Long> counts) {
+    private static Map<String, Integer> normalizeCounts(Map<EmotionType, Long> counts) {
         Map<String, Integer> normalized = new LinkedHashMap<>();
         Arrays.asList("즐거움", "슬픔", "안정", "분노", "불안", "놀람")
                 .forEach(label -> normalized.put(label, 0));
@@ -107,7 +111,7 @@ public class OpenAiMonthlyReportClient {
         return normalized;
     }
 
-    private String toPromptEmotion(EmotionType emotionType) {
+    private static String toPromptEmotion(EmotionType emotionType) {
         return emotionType == null ? "중립" : EmotionKorean.of(emotionType);
     }
 }

@@ -46,14 +46,18 @@ public class GetMonthlyEmotionReportUseCase {
                 .findByUser_IdAndReportMonth(user.getId(), month)
                 .orElse(null);
 
-        if (latestVoiceCompositeId == null) {
+        if (latestVoiceCompositeId == null || emotionCounts.values().stream().noneMatch(count -> count > 0)) {
             if (cached != null && cached.getLatestVoiceCompositeId() == null) {
-                return cached.getReportMessage();
+                return NO_DATA_MESSAGE;
             }
-            return saveOrUpdate(cached, user, month, null, NO_DATA_MESSAGE).getReportMessage();
+            return saveOrUpdate(cached, user, month, null, null, NO_DATA_MESSAGE).getReportMessage();
         }
 
-        if (cached != null && Objects.equals(cached.getLatestVoiceCompositeId(), latestVoiceCompositeId)) {
+        // 이전 일기를 삭제해도 최신 ID는 그대로일 수 있다. 입력을 확인할 수 없는 기존 캐시도 다시 생성한다.
+        String displayName = UserHonorific.displayName(user);
+        String inputFingerprint = OpenAiMonthlyReportClient.inputFingerprint(displayName, user.getGender(), emotionCounts);
+        if (cached != null && Objects.equals(cached.getLatestVoiceCompositeId(), latestVoiceCompositeId)
+                && inputFingerprint.equals(cached.getInputFingerprint())) {
             return cached.getReportMessage();
         }
 
@@ -63,24 +67,24 @@ public class GetMonthlyEmotionReportUseCase {
         String reportMessage;
         try {
             reportMessage = openAiMonthlyReportClient.generateMonthlyReport(
-                    UserHonorific.displayName(user), user.getGender(), emotionCounts);
+                    displayName, user.getGender(), emotionCounts);
         } catch (Exception e) {
-            // 캐시나 안내 문구로 응답한다
             log.atWarn().addKeyValue("client", "monthlyReport").addKeyValue("userId", user.getId())
                     .addKeyValue("month", month).addKeyValue("reason", e.getClass().getSimpleName())
                     .setCause(e).log("OpenAI call failed");
-            return cached != null ? cached.getReportMessage() : REPORT_UNAVAILABLE_MESSAGE;
+            return REPORT_UNAVAILABLE_MESSAGE;
         }
-        return saveOrUpdate(cached, user, month, latestVoiceCompositeId, reportMessage).getReportMessage();
+        return saveOrUpdate(cached, user, month, latestVoiceCompositeId, inputFingerprint, reportMessage).getReportMessage();
     }
 
     private MonthlyEmotionReport saveOrUpdate(MonthlyEmotionReport cached,
                                               User user,
                                               String month,
                                               Long latestVoiceCompositeId,
+                                              String inputFingerprint,
                                               String reportMessage) {
         if (cached != null) {
-            cached.update(latestVoiceCompositeId, reportMessage);
+            cached.update(latestVoiceCompositeId, inputFingerprint, reportMessage);
             return monthlyEmotionReportRepository.save(cached);
         }
 
@@ -88,6 +92,7 @@ public class GetMonthlyEmotionReportUseCase {
                 .user(user)
                 .reportMonth(month)
                 .latestVoiceCompositeId(latestVoiceCompositeId)
+                .inputFingerprint(inputFingerprint)
                 .reportMessage(reportMessage)
                 .build();
         return monthlyEmotionReportRepository.save(created);
