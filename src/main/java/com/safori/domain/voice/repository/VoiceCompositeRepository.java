@@ -13,12 +13,14 @@ import java.util.Optional;
 public interface VoiceCompositeRepository extends JpaRepository<VoiceComposite, Long> {
 
     /**
-     * 일기 작성일(voice.createdDate) 기준 기간 조회. end 는 exclusive.
+     * 분석을 마친 일기만 작성일(voice.createdDate) 기준으로 조회한다. end 는 exclusive.
+     * 소분류 분석을 기다리는 동안에도 composite 가 먼저 저장될 수 있다.
      * composite.createdDate 는 분석(재분석) 시각이라 작성일과 어긋날 수 있어 쓰지 않는다.
      * 호출부가 작성일로 요일을 묶으므로 voice 를 함께 가져온다.
      */
     @Query("select vc from VoiceComposite vc join fetch vc.voice v "
-            + "where v.user.username = :username and v.createdDate >= :start and v.createdDate < :end")
+            + "where v.user.username = :username and v.createdDate >= :start and v.createdDate < :end "
+            + "and v.analysisStatus = com.safori.domain.voice.entity.Voice.AnalysisStatus.COMPLETED")
     List<VoiceComposite> findByUsernameAndDiaryDateRange(
             @Param("username") String username,
             @Param("start") LocalDateTime start,
@@ -29,8 +31,9 @@ public interface VoiceCompositeRepository extends JpaRepository<VoiceComposite, 
      * 기간 내 작성한 마음일기(분석 완료)를 하나라도 가진 사용자 ID 목록(중복 제거).
      * 주간 리포트 푸시 대상 선정에 쓰인다. 기간은 일기 작성일 기준, end 는 exclusive.
      */
-    @Query("select distinct vc.voice.user.id from VoiceComposite vc "
-            + "where vc.voice.createdDate >= :start and vc.voice.createdDate < :end")
+    @Query("select distinct v.user.id from VoiceComposite vc join vc.voice v "
+            + "where v.createdDate >= :start and v.createdDate < :end "
+            + "and v.analysisStatus = com.safori.domain.voice.entity.Voice.AnalysisStatus.COMPLETED")
     List<Long> findDistinctUserIdsByDiaryDateRange(
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end
