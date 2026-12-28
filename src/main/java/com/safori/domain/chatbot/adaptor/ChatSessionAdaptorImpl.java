@@ -9,6 +9,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+
 @Adaptor
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
@@ -24,7 +26,12 @@ public class ChatSessionAdaptorImpl implements ChatSessionAdaptor {
 
     @Override
     public Page<ChatSession> queryByUsername(String username, Pageable pageable) {
-        return repository.findByUser_UsernameOrderByLastMessageAtDesc(username, pageable);
+        return repository.findByUser_UsernameOrderByLastMessageAtDescIdDesc(username, pageable);
+    }
+
+    @Override
+    public Page<ChatSession> queryByUsernameAndDate(String username, LocalDate date, Pageable pageable) {
+        return repository.findByLastActivity(username, date.atStartOfDay(), date.plusDays(1).atStartOfDay(), pageable);
     }
 
     @Override

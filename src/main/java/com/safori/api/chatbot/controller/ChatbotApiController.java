@@ -45,6 +45,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+
 @Tag(name = "chatbot",
      extensions = @Extension(properties = @ExtensionProperty(name = "x-displayName", value = "[챗봇 - 도란이]")),
      description = """
@@ -214,6 +216,7 @@ public class ChatbotApiController {
             summary = "내 채팅방 목록 조회 (최신 활동순, 페이징)",
             description = """
                     홈/채팅 목록 화면에서 사용. 사용자의 세션을 마지막 메시지 시각 기준 내림차순으로 반환.
+                    date(선택, YYYY-MM-DD)를 지정하면 마지막 활동일이 해당 날짜인 내 상담만 조회한다.
 
                     페이징:
                       • page (1-based, default 1)
@@ -224,16 +227,18 @@ public class ChatbotApiController {
 
                     각 세션 미리보기 항목:
                       • lastMessage    - 마지막 사용자 발화 (마음일기 트리거 세션이면 null)
-                      • lastUpdated    - 세션 lastModifiedDate
+                      • lastUpdated    - 세션 마지막 활동 시각(lastMessageAt)
                       • distortionTags - 마지막 메시지의 detected_distortion ('없음'이면 빈 배열)
                       • emotion        - 사용자 피드백(feedback_emotion) > 봇 분석(emotion) 우선
                     """)
     public ApiResponseDto<PagedResponse<ChatSessionItemResponse>> getSessions(
             @UserCode String username,
             @RequestParam(defaultValue = "1") @Min(1) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) String date
     ) {
-        return ApiResponseDto.onSuccess(getChatSessionsUseCase.execute(username, page, size));
+        LocalDate activityDate = date == null ? null : LocalDate.parse(date);
+        return ApiResponseDto.onSuccess(getChatSessionsUseCase.execute(username, page, size, activityDate));
     }
 
     @GetMapping("/history/{sessionId}")
