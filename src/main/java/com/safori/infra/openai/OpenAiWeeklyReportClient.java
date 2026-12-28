@@ -24,6 +24,10 @@ public class OpenAiWeeklyReportClient {
     @Value("${openai.model:gpt-4o-mini}")
     private String model;
 
+    public static String inputFingerprint(String userName, Gender gender, List<WeekDayEmotion> weeklyEmotions) {
+        return ReportInputFingerprint.of(weeklySystemPrompt(), buildUserPrompt(userName, gender, weeklyEmotions));
+    }
+
     public String generateWeeklyReport(String userName, Gender gender, List<WeekDayEmotion> weeklyEmotions) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("OPENAI_API_KEY is not configured");
@@ -61,7 +65,7 @@ public class OpenAiWeeklyReportClient {
         return content;
     }
 
-    private String weeklySystemPrompt() {
+    private static String weeklySystemPrompt() {
         return "너는 노년층 혹은 장애인 케어 서비스의 감정 코치다. 한국어로 공감적이고 자연스럽게, 1~3문장으로 " +
                 "주간 감정 추세를 반드시 요약해라. 데이터가 적어도 관찰 가능한 내용만 기반으로 요약하고, 추측하지 말고 " +
                 "사실 중심으로 서술해라. 조언은 최소화하고 관찰 결과에 집중해라. 또한 초반/중반/후반 흐름을 구분하고, " +
@@ -69,7 +73,7 @@ public class OpenAiWeeklyReportClient {
                 "사용자를 지칭할 때는 사용자 프롬프트에 주어진 호칭을 그대로 사용한다.";
     }
 
-    private String buildUserPrompt(String userName, Gender gender, List<WeekDayEmotion> weeklyEmotions) {
+    private static String buildUserPrompt(String userName, Gender gender, List<WeekDayEmotion> weeklyEmotions) {
         String address = UserHonorific.of(userName, gender);
         String dailyLines = weeklyEmotions.isEmpty()
                 ? "최근 7일 동안 감정 분석 데이터가 없습니다."
@@ -85,7 +89,7 @@ public class OpenAiWeeklyReportClient {
                 "초반/중반/후반 흐름을 구분해. 데이터가 적어도 관찰 가능한 내용만 바탕으로 요약해줘.";
     }
 
-    private String toPromptEmotion(EmotionType emotionType) {
+    private static String toPromptEmotion(EmotionType emotionType) {
         return emotionType == null ? "기록 없음" : EmotionKorean.of(emotionType);
     }
 }

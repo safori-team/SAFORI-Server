@@ -44,12 +44,16 @@ public class WeeklyEmotionReport extends BaseTimeEntity {
     @Column(name = "latest_voice_composite_id")
     private Long latestVoiceCompositeId;
 
+    @Column(name = "input_fingerprint", length = 64)
+    private String inputFingerprint;
+
     @Lob
     @Column(name = "report_message", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String reportMessage;
 
-    public void update(Long latestVoiceCompositeId, String reportMessage) {
+    public void update(Long latestVoiceCompositeId, String inputFingerprint, String reportMessage) {
         this.latestVoiceCompositeId = latestVoiceCompositeId;
+        this.inputFingerprint = inputFingerprint;
         this.reportMessage = reportMessage;
     }
 }
