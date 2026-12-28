@@ -22,8 +22,10 @@ public class UpdateWorkerUseCase {
     private final BackofficeAccountDomainService accountDomainService;
 
     @Transactional
-    public WorkerProfileResponse execute(BackofficeActor actor, String managerId, UpdateWorkerRequest request) {
+    public WorkerProfileResponse execute(BackofficeActor actor, String managerId, UpdateWorkerRequest request,
+                                         String expectedActive) {
         OrganizationMember worker = organizationMembers.worker(actor, managerId);
+        organizationMembers.lockForProfileUpdate(worker, expectedActive);
 
         BackofficeAccount account = accountDomainService.changeProfile(worker.getAccount(), request.name(), request.phone());
         worker.changeJobTitle(request.jobTitle());

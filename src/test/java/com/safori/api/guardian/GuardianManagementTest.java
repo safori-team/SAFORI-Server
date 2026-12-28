@@ -132,6 +132,48 @@ class GuardianManagementTest {
         perform(get(GUARDIANS + "/no-such-guardian"), null).andExpect(jsonPath("$.code").value(4307));
     }
 
+    @Test
+    @DisplayName("활성 보호자의 상태를 잘못 알고 보낸 요청은 변경 없이 4309로 거절하고, 일치하면 정지할 수 있다")
+    void staleGuardianEditCannotSuspendAccount() throws Exception {
+        String id = register("guard001", "김희영", younghee, "CHILD", null)
+                .andReturn().getResponse().getContentAsString().transform(this::guardianId);
+        String url = GUARDIANS + "/" + id;
+        String change = """
+                {"name":"김수정","phone":"01055556666","active":false}
+                """;
+
+        perform(put(url).header("X-Expected-Active", "false"), change)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4309));
+        perform(get(url), null)
+                .andExpect(jsonPath("$.result.active").value(true))
+                .andExpect(jsonPath("$.result.name").value("김희영"))
+                .andExpect(jsonPath("$.result.phone").value("01033334444"))
+                .andExpect(jsonPath("$.result.careRecipient.name").value("김영희"));
+
+        perform(put(url).header("X-Expected-Active", "true"), change)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.active").value(false))
+                .andExpect(jsonPath("$.result.name").value("김수정"));
+    }
+
+    @Test
+    @DisplayName("보호자 수정에서 빈 상태 헤더와 중복 헤더를 생략한 것으로 처리하지 않는다")
+    void invalidGuardianPrecondition() throws Exception {
+        String id = register("guard001", "김희영", null, null, null)
+                .andReturn().getResponse().getContentAsString().transform(this::guardianId);
+        String url = GUARDIANS + "/" + id;
+        String change = """
+                {"name":"김수정","phone":"01055556666","active":false}
+                """;
+        perform(put(url).header("X-Expected-Active", ""), change)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(4000));
+        perform(put(url).header("X-Expected-Active", "true", "false"), change)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(4000));
+        perform(get(url), null)
+                .andExpect(jsonPath("$.result.active").value(true))
+                .andExpect(jsonPath("$.result.name").value("김희영"));
+    }
+
     private ResultActions register(String loginId, String name, String recipientId, String relation,
                                    String relationText) throws Exception {
         String body = """
