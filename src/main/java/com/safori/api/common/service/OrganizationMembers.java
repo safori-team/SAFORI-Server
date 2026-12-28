@@ -1,5 +1,7 @@
 package com.safori.api.common.service;
 
+import com.safori.common.exception.ErrorStatus;
+import com.safori.common.exception.GeneralException;
 import com.safori.domain.access.entity.RoleTemplateCode;
 import com.safori.domain.access.policy.BackofficeActor;
 import com.safori.domain.access.service.AccessGroupDomainService;
@@ -7,6 +9,8 @@ import com.safori.domain.account.repository.BackofficeAccountRepository;
 import com.safori.domain.organization.entity.OrganizationMember;
 import com.safori.domain.organization.exception.OrganizationHandler;
 import com.safori.domain.organization.repository.OrganizationMemberRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +27,7 @@ public class OrganizationMembers {
     private final BackofficeAccountRepository accountRepository;
     private final OrganizationMemberRepository memberRepository;
     private final AccessGroupDomainService accessGroupDomainService;
+    private final EntityManager entityManager;
 
     /** 경로의 {@code managerId}로 담당자를 찾는다. */
     public OrganizationMember worker(BackofficeActor actor, String managerId) {
@@ -32,6 +37,19 @@ public class OrganizationMembers {
     /** 경로의 {@code guardianId}로 보호자를 찾는다. */
     public OrganizationMember guardian(BackofficeActor actor, String guardianId) {
         return get(actor, guardianId, RoleTemplateCode.GUARDIAN);
+    }
+
+    /** 소속과 역할을 확인한 뒤 수정 트랜잭션 안에서 호출한다. */
+    public void lockForProfileUpdate(OrganizationMember member, String expectedActive) {
+        if (expectedActive != null && !"true".equals(expectedActive) && !"false".equals(expectedActive)) {
+            throw new GeneralException(ErrorStatus._BAD_REQUEST);
+        }
+        // 먼저 읽은 계정은 잠금을 기다리는 사이 바뀔 수 있다. 잠금과 함께 최신 상태를 다시 읽는다.
+        var account = member.getAccount();
+        entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
+        if (expectedActive != null && account.isActive() != Boolean.parseBoolean(expectedActive)) {
+            throw new OrganizationHandler(ErrorStatus.ORGANIZATION_MEMBER_STATE_CHANGED);
+        }
     }
 
     /** 요청한 구성원 자신(배정·연결·기록의 행위자). */

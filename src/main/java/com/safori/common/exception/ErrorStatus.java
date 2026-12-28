@@ -86,6 +86,8 @@ public enum ErrorStatus implements BaseErrorCode {
     ORGANIZATION_MEMBER_NOT_FOUND(BAD_REQUEST, 4307, "존재하지 않는 구성원입니다."),
     @ExplainError("운영자 API 경로의 기관 식별자(public_id)에 해당하는 기관이 없는 경우.")
     ORGANIZATION_NOT_FOUND(NOT_FOUND, 4308, "존재하지 않는 기관입니다."),
+    @ExplainError("담당자·보호자 수정 요청의 X-Expected-Active가 현재 계정 상태와 다른 경우.")
+    ORGANIZATION_MEMBER_STATE_CHANGED(CONFLICT, 4309, "계정 상태가 변경되었습니다. 정보를 다시 확인해 주세요."),
 
     // 백오피스 계정 오류 (4350번대)
     ACCOUNT_LOGIN_ID_ALREADY_EXISTS(BAD_REQUEST, 4350, "이미 사용 중인 로그인 아이디입니다."),

@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -81,12 +82,15 @@ public class WorkerApiController {
             - `4000`: 입력값 형식 오류
             - `4307`: 존재하지 않는 구성원입니다 (다른 기관 소속이거나 담당자가 아님)
             """)
+    @ApiResponse(responseCode = "409", description = "4309: 수정 화면을 연 뒤 계정 상태가 변경되었습니다.")
     @PutMapping("/{managerId}")
     public ApiResponseDto<WorkerProfileResponse> update(
             @Parameter(hidden = true) @AuthenticationPrincipal BackofficeActor actor,
             @Parameter(description = "담당자 식별자 (계정 UUID)") @PathVariable String managerId,
+            @Parameter(description = "수정 전 계정 활성 상태(true/false). 생략하면 상태를 비교하지 않습니다.")
+            @RequestHeader(value = "X-Expected-Active", required = false) String expectedActive,
             @Valid @RequestBody UpdateWorkerRequest request) {
-        return ApiResponseDto.onSuccess(updateWorkerUseCase.execute(actor, managerId, request));
+        return ApiResponseDto.onSuccess(updateWorkerUseCase.execute(actor, managerId, request, expectedActive));
     }
 
     @Operation(operationId = "listManagers", summary = "담당자 목록 조회",

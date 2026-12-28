@@ -109,8 +109,10 @@ public class GuardianUseCase {
     }
 
     @Transactional
-    public GuardianDetailResponse update(BackofficeActor actor, String guardianId, UpdateGuardianRequest request) {
+    public GuardianDetailResponse update(BackofficeActor actor, String guardianId, UpdateGuardianRequest request,
+                                         String expectedActive) {
         OrganizationMember guardian = organizationMembers.guardian(actor, guardianId);
+        organizationMembers.lockForProfileUpdate(guardian, expectedActive);
         BackofficeAccount account = accountDomainService.changeProfile(guardian.getAccount(), request.name(),
                 request.phone());
         // 상태가 바뀔 때만 전환한다(정지는 발급된 토큰도 끊으므로 이미 정지된 계정에 다시 걸지 않는다).

@@ -3,8 +3,10 @@ package com.safori.api.worker;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.safori.api.operator.dto.CreateOrganizationRequest;
 import com.safori.api.operator.service.CreateOrganizationUseCase;
+import com.safori.domain.account.entity.BackofficeAccountStatus;
 import com.safori.domain.account.repository.BackofficeAccountRepository;
 import com.safori.domain.organization.repository.OrganizationMemberRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,7 @@ class WorkerRegistrationTest {
     @Autowired FilterChainProxy springSecurityFilterChain;
     @Autowired ObjectMapper objectMapper;
     @Autowired CreateOrganizationUseCase createOrganizationUseCase;
+    @Autowired EntityManager entityManager;
     @Autowired BackofficeAccountRepository accountRepository;
     @Autowired OrganizationMemberRepository memberRepository;
 
@@ -105,6 +108,80 @@ class WorkerRegistrationTest {
         update("no-such-manager", validBody).andExpect(jsonPath("$.code").value(4307));
         String adminId = accountRepository.findByLoginId("orgadmin01").orElseThrow().getAccountUuid();
         update(adminId, validBody).andExpect(jsonPath("$.code").value(4307));
+    }
+
+    @Test
+    @DisplayName("담당자를 정지한 뒤 이전 화면에서 저장하면 계정과 직종을 변경하지 않고 4309를 반환한다")
+    void staleWorkerEditCannotReactivateAccount() throws Exception {
+        register(body("worker05", true)).andExpect(status().isOk());
+        var account = accountRepository.findByLoginId("worker05").orElseThrow();
+        String id = account.getAccountUuid();
+        update(id, """
+                {"name":"박담당","phone":"01012345678","jobTitle":"사회복지사","active":false}
+                """).andExpect(status().isOk());
+        long suspendedVersion = account.getAuthVersion();
+        String change = """
+                {"name":"박수정","phone":"01099998888","jobTitle":"생활복지사","active":true}
+                """;
+
+        update(id, change, "true").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4309));
+        assertThat(account.isActive()).isFalse();
+        assertThat(account.getAuthVersion()).isEqualTo(suspendedVersion);
+        assertThat(account.getName()).isEqualTo("박담당");
+        assertThat(account.getPhone()).isEqualTo("01012345678");
+        assertThat(memberRepository.findCurrentByAccount(account).orElseThrow().getJobTitle()).isEqualTo("사회복지사");
+
+        update(id, change, "false").andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.active").value(true))
+                .andExpect(jsonPath("$.result.name").value("박수정"));
+    }
+
+    @Test
+    @DisplayName("영속성 컨텍스트에 활성 상태가 남아 있어도 잠근 계정의 최신 상태로 충돌을 판단한다")
+    void stalePersistenceContextCannotBypassStatusCheck() throws Exception {
+        register(body("worker07", true)).andExpect(status().isOk());
+        var cached = accountRepository.findByLoginId("worker07").orElseThrow();
+        long suspendedVersion = cached.getAuthVersion() + 1;
+        // 다른 요청이 먼저 정지한 상황을 재현한다. 벌크 수정은 이미 읽은 엔티티를 갱신하지 않는다.
+        entityManager.createQuery("""
+                update BackofficeAccount a set a.status = :status, a.authVersion = a.authVersion + 1
+                where a.id = :id
+                """).setParameter("status", BackofficeAccountStatus.SUSPENDED)
+                .setParameter("id", cached.getId()).executeUpdate();
+        assertThat(cached.isActive()).isTrue();
+
+        update(cached.getAccountUuid(), """
+                {"name":"박수정","phone":"01099998888","jobTitle":"생활복지사","active":true}
+                """, "true").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4309));
+
+        entityManager.flush();
+        entityManager.clear();
+        var stored = accountRepository.findByLoginId("worker07").orElseThrow();
+        assertThat(stored.isActive()).isFalse();
+        assertThat(stored.getAuthVersion()).isEqualTo(suspendedVersion);
+        assertThat(stored.getName()).isEqualTo("박담당");
+    }
+
+    @Test
+    @DisplayName("담당자 수정에서 잘못된 상태 헤더는 400으로 거절하고 다른 역할은 기존처럼 4307로 처리한다")
+    void invalidWorkerPrecondition() throws Exception {
+        register(body("worker06", true)).andExpect(status().isOk());
+        var account = accountRepository.findByLoginId("worker06").orElseThrow();
+        String change = """
+                {"name":"박수정","phone":"01099998888","jobTitle":"생활복지사","active":false}
+                """;
+        update(account.getAccountUuid(), change, "1")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(4000));
+        assertThat(account.isActive()).isTrue();
+        assertThat(account.getName()).isEqualTo("박담당");
+        String adminId = accountRepository.findByLoginId("orgadmin01").orElseThrow().getAccountUuid();
+        update(adminId, change, "false").andExpect(jsonPath("$.code").value(4307));
+    }
+
+    private ResultActions update(String managerId, String body, String expectedActive) throws Exception {
+        return mockMvc.perform(put(REGISTER + "/" + managerId).header(HttpHeaders.AUTHORIZATION, adminToken)
+                .header("X-Expected-Active", expectedActive)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions update(String managerId, String body) throws Exception {
