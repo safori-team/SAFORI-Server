@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -25,13 +26,15 @@ public class GetChatSessionsUseCase {
     private final ConversationLimitProperties conversationProps;
     private final ChatbotMessageMapper mapper;
 
-    public PagedResponse<ChatSessionItemResponse> execute(String username, int page, int size) {
+    public PagedResponse<ChatSessionItemResponse> execute(String username, int page, int size, LocalDate date) {
         if (page < 1) page = 1;
         if (size < 1) size = 20;
         if (size > 100) size = 100;
 
-        Page<ChatSession> sessionPage = chatSessionAdaptor.queryByUsername(
-                username, PageRequest.of(page - 1, size));
+        PageRequest pageable = PageRequest.of(page - 1, size);
+        Page<ChatSession> sessionPage = date == null
+                ? chatSessionAdaptor.queryByUsername(username, pageable)
+                : chatSessionAdaptor.queryByUsernameAndDate(username, date, pageable);
 
         // N+1 제거: 페이지 내 모든 세션의 최신 메시지를 한 번에 조회
         List<String> sessionIds = sessionPage.getContent().stream().map(ChatSession::getId).toList();
