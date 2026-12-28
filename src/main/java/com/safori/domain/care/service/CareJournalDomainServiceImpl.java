@@ -19,9 +19,11 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.safori.domain.care.exception.CareHandler.JOURNAL_DUPLICATE_REQUEST;
 import static com.safori.domain.care.exception.CareHandler.JOURNAL_INVALID_SELECTION;
 
 @Transactional
@@ -35,14 +37,17 @@ public class CareJournalDomainServiceImpl implements CareJournalDomainService {
 
     @Override
     public CareJournal write(CareRecipient recipient, OrganizationMember writer, LocalDateTime confirmedAt,
-                             List<JournalSelectionInput> selections, String memo, boolean guardianVisible) {
+                             List<JournalSelectionInput> selections, String memo, boolean guardianVisible, UUID requestId) {
         Organization.requireMembers(recipient.getOrganization(), writer);
+        if (requestId != null && journalRepository.existsByRecipientAndWriterAndRequestId(recipient, writer, requestId.toString())) {
+            throw JOURNAL_DUPLICATE_REQUEST;
+        }
         Map<String, JournalOption> options = optionRepository.findActiveWithGroup().stream()
                 .collect(Collectors.toMap(JournalOption::getCode, Function.identity()));
         Map<JournalOption, String> chosen = validate(selections, options);
 
         CareJournal journal = CareJournal.write(recipient, writer, confirmedAt,
-                StringUtils.hasText(memo) ? memo.trim() : null, guardianVisible);
+                StringUtils.hasText(memo) ? memo.trim() : null, guardianVisible, requestId);
         chosen.forEach(journal::select);
         return journalRepository.save(journal);
     }

@@ -31,6 +31,7 @@ import com.safori.domain.user.adaptor.UserAdaptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static com.safori.domain.care.service.JournalFormSeeder.ACTION;
@@ -80,13 +82,15 @@ public class CareJournalUseCase {
                 .toList());
     }
 
-    @Transactional
-    public JournalDetailResponse write(BackofficeActor actor, String careRecipientId, WriteJournalRequest request) {
-        CareRecipient recipient = organizationRecipients.getForCurrentWorker(actor, careRecipientId);
+    // 대상자 잠금을 기다린 뒤 앞선 저장이 커밋한 키를 읽는다. 없는 키를 잠그면 다른 대상자의 삽입까지 막을 수 있다.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public JournalDetailResponse write(BackofficeActor actor, String careRecipientId, WriteJournalRequest request,
+                                       UUID requestId) {
+        CareRecipient recipient = organizationRecipients.lockForCurrentWorker(actor, careRecipientId);
         CareJournal journal = journalDomainService.write(recipient, organizationMembers.actorOf(actor),
                 request.confirmedAt(),
                 request.selections().stream().map(s -> new JournalSelectionInput(s.optionCode(), s.text())).toList(),
-                request.memo(), request.guardianVisible());
+                request.memo(), request.guardianVisible(), requestId);
         return detail(recipient, journal, journal.getSelections());
     }
 

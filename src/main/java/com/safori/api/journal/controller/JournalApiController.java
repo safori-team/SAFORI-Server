@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -25,11 +26,13 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Tag(name = "care-journal",
      extensions = @Extension(properties = @ExtensionProperty(name = "x-displayName", value = "[일지]")),
@@ -59,19 +62,29 @@ public class JournalApiController {
                     - 단일 선택 섹션(확인 방식·확인 결과)은 1개, 필수 섹션(대상자 상태 포함)은 1개 이상
                     - '특이사항 없음'은 다른 대상자 상태와 함께 고를 수 없음
                     - 하위 항목은 부모 항목을 같이 골라야 함, '기타'는 text 필수
+                    중복 저장을 막으려면 저장할 때마다 Idempotency-Key(UUID)를 발급하고 재시도할 때만 같은 키를 보냅니다.
+                    같은 작성자가 같은 대상자에게 이미 사용한 키를 보내면 내용이 달라도 409를 반환합니다.
+                    헤더를 생략하면 매번 새 일지를 만듭니다. 실패한 요청의 키는 다시 쓸 수 있습니다.
                     작성 당시 확인 필요도·처리 상태가 함께 저장됩니다. 처리 상태는 바꾸지 않습니다(토글은 별도 API).
                     """)
     @ApiResponse(responseCode = "200", description = "등록 성공 — 일지 상세 반환")
     @ApiResponse(responseCode = "400", description = """
             - `4454`: 존재하지 않는 대상자입니다
             - `4457`: 일지 항목 선택이 올바르지 않습니다
+            - `4000`: Idempotency-Key는 하이픈을 포함한 UUID여야 합니다
             """)
+    @ApiResponse(responseCode = "403", description = "4461 — 현재 담당자만 일지를 작성할 수 있습니다")
+    @ApiResponse(responseCode = "409", description = "4462 — 이 요청 키로 이미 일지를 저장했습니다")
     @PostMapping("/care-recipients/{careRecipientId}/journals")
     public ApiResponseDto<JournalDetailResponse> write(
             @Parameter(hidden = true) @AuthenticationPrincipal BackofficeActor actor,
             @Parameter(description = "대상자 식별자 (public_id)") @PathVariable String careRecipientId,
+            @Parameter(description = "저장 요청 식별자(UUID). 재시도 시 같은 값을 보냅니다.")
+            @RequestHeader(name = "Idempotency-Key", required = false)
+            @Pattern(regexp = "(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}") String requestId,
             @Valid @RequestBody WriteJournalRequest request) {
-        return ApiResponseDto.onSuccess(careJournalUseCase.write(actor, careRecipientId, request));
+        return ApiResponseDto.onSuccess(careJournalUseCase.write(actor, careRecipientId, request,
+                requestId == null ? null : UUID.fromString(requestId)));
     }
 
     @Operation(operationId = "getJournal", summary = "일지 상세 조회",

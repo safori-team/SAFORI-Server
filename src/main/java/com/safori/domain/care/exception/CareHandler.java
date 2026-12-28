@@ -27,6 +27,8 @@ public class CareHandler extends GeneralException {
 
     public static final GeneralException JOURNAL_INVALID_SELECTION =
             new CareHandler(ErrorStatus.CARE_JOURNAL_INVALID_SELECTION);
+    public static final GeneralException JOURNAL_DUPLICATE_REQUEST =
+            new CareHandler(ErrorStatus.CARE_JOURNAL_DUPLICATE_REQUEST);
     public static final GeneralException JOURNAL_NOT_FOUND =
             new CareHandler(ErrorStatus.CARE_JOURNAL_NOT_FOUND);
     public static final GeneralException NOT_CURRENT_WORKER =
