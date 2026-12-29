@@ -41,7 +41,7 @@ public class ChatMessageAdaptorImpl implements ChatMessageAdaptor {
 
     @Override
     public Page<ChatMessage> queryBySessionId(String sessionId, Pageable pageable) {
-        return repository.findBySession_IdOrderByCreatedDateDesc(sessionId, pageable);
+        return repository.findBySession_IdOrderByCreatedDateDescIdDesc(sessionId, pageable);
     }
 
     @Override
