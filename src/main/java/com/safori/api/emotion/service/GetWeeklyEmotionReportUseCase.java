@@ -11,10 +11,13 @@ import com.safori.domain.voice.repository.WeeklyEmotionReportRepository;
 import com.safori.infra.openai.OpenAiWeeklyReportClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * 클래스 단위 트랜잭션을 두지 않는다. OpenAI 호출(수 초)은 트랜잭션 밖에서 하고,
@@ -24,6 +27,10 @@ import java.util.Objects;
 @UseCase
 @RequiredArgsConstructor
 public class GetWeeklyEmotionReportUseCase {
+
+    // MySQL은 제약명에 테이블명을 붙일 수 있고, H2는 스키마명과 인덱스 접미사를 붙인다.
+    private static final Pattern WEEKLY_REPORT_KEY = Pattern.compile(
+            "(?:\\w+\\.)?uq_weekly_report_user_month_week(?:_index_[0-9a-f]+)?", Pattern.CASE_INSENSITIVE);
 
     private static final String NO_DATA_MESSAGE = "해당 주에는 감정분석 데이터가 없었습니다.";
     private static final String REPORT_UNAVAILABLE_MESSAGE = "이번 주 감정 리포트를 준비하지 못했습니다. 잠시 후 다시 확인해주세요.";
@@ -93,6 +100,22 @@ public class GetWeeklyEmotionReportUseCase {
                 .latestVoiceCompositeId(latestVoiceCompositeId)
                 .reportMessage(reportMessage)
                 .build();
-        return weeklyEmotionReportRepository.save(created);
+        try {
+            return weeklyEmotionReportRepository.save(created);
+        } catch (DataIntegrityViolationException e) {
+            if (!isWeeklyReportConflict(e) || weeklyEmotionReportRepository
+                    .findByUser_IdAndReportMonthAndReportWeek(user.getId(), month, week).isEmpty()) {
+                throw e;
+            }
+            // 먼저 저장된 캐시는 그대로 둔다. 두 요청의 감정 기록이 다를 수 있어 이번 요청의 결과를 반환한다.
+            return created;
+        }
+    }
+
+    private boolean isWeeklyReportConflict(DataIntegrityViolationException e) {
+        return e.getCause() instanceof ConstraintViolationException violation
+                && violation.getKind() == ConstraintViolationException.ConstraintKind.UNIQUE
+                && violation.getConstraintName() != null
+                && WEEKLY_REPORT_KEY.matcher(violation.getConstraintName()).matches();
     }
 }
