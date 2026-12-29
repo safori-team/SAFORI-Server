@@ -33,7 +33,7 @@ class DeleteVoiceUseCaseTest {
         String username = "owner";
         given(voiceAdaptor.queryOwnedById(voiceId, username)).willReturn(voice);
 
-        useCase.execute(voiceId, username);
+        useCase.execute(voiceId, username, null);
 
         // chat_message.voice_id FK엔 cascade가 없어 순서가 중요하다.
         var order = inOrder(chatbotDomainService, voiceAdaptor);
@@ -47,7 +47,7 @@ class DeleteVoiceUseCaseTest {
         Long voiceId = 1L;
         given(voiceAdaptor.queryOwnedById(voiceId, "attacker")).willThrow(VoiceHandler.NO_PERMISSION);
 
-        assertThatThrownBy(() -> useCase.execute(voiceId, "attacker"))
+        assertThatThrownBy(() -> useCase.execute(voiceId, "attacker", null))
                 .isInstanceOf(VoiceHandler.class);
 
         verify(voiceAdaptor, never()).deleteById(voiceId);
