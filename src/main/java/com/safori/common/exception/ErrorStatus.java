@@ -45,6 +45,7 @@ public enum ErrorStatus implements BaseErrorCode {
     VOICE_ANALYSIS_NOT_COMPLETED(BAD_REQUEST, 4152, "분석이 완료되지 않은 음성파일입니다."),
     VOICE_ANALYSIS_RESULT_NOT_FOUND(BAD_REQUEST, 4153, "분석 결과가 존재하지 않습니다."),
     VOICE_ALREADY_EXISTS_TODAY(BAD_REQUEST, 4154, "오늘은 이미 마음일기를 작성했습니다."),
+    VOICE_REWRITE_DATE_MISMATCH(BAD_REQUEST, 4155, "오늘 작성한 마음일기인지 다시 확인해 주세요."),
 
     // 챗봇 오류 (4200번대)
     CHAT_SESSION_NOT_FOUND(BAD_REQUEST, 4200, "존재하지 않는 챗봇 세션입니다."),

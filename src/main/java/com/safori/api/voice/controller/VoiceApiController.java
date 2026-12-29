@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -149,13 +150,15 @@ public class VoiceApiController {
     }
 
     @Operation(operationId = "deleteUserVoice", summary = "마음일기 삭제",
-            description = "본인 소유의 음성을 삭제합니다.")
+            description = "본인 소유의 일기와 연결된 상담을 삭제합니다. 새로 작성할 때는 확인한 날짜를 헤더로 전달합니다.")
     @ApiResponse(responseCode = "200", description = "삭제 성공 — result: null")
-    @ApiResponse(responseCode = "400", description = "- `4150`: 존재하지 않는 음성파일 / `4151`: 접근권한 없음")
+    @ApiResponse(responseCode = "400", description = "- `4150`: 존재하지 않는 음성파일 / `4151`: 접근권한 없음 / `4155`: 재작성 날짜 불일치")
     @DeleteMapping("/{voiceId}")
     public ApiResponseDto<Void> deleteUserVoice(@PathVariable Long voiceId,
-                                                @UserCode String username) {
-        deleteVoiceUseCase.execute(voiceId, username);
+                                                @UserCode String username,
+                                                @Parameter(description = "재작성 시 확인한 일기 날짜(yyyy-MM-dd). 생략하면 일반 삭제")
+                                                @RequestHeader(value = "X-Expected-Diary-Date", required = false) String expectedDiaryDate) {
+        deleteVoiceUseCase.execute(voiceId, username, expectedDiaryDate);
         return ApiResponseDto.onSuccess(null);
     }
 }

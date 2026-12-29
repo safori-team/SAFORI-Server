@@ -16,6 +16,8 @@ public class VoiceHandler extends GeneralException {
             new VoiceHandler(ErrorStatus.VOICE_ANALYSIS_RESULT_NOT_FOUND);
     public static final GeneralException ALREADY_EXISTS_TODAY =
             new VoiceHandler(ErrorStatus.VOICE_ALREADY_EXISTS_TODAY);
+    public static final GeneralException REWRITE_DATE_MISMATCH =
+            new VoiceHandler(ErrorStatus.VOICE_REWRITE_DATE_MISMATCH);
 
     public VoiceHandler(BaseErrorCode code) {
         super(code);
