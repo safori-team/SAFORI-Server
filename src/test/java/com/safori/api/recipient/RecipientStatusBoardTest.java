@@ -4,6 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.safori.api.operator.dto.CreateOrganizationRequest;
 import com.safori.api.operator.service.CreateOrganizationUseCase;
+import com.safori.domain.access.entity.PermissionCode;
+import com.safori.domain.access.entity.RoleTemplateCode;
+import com.safori.domain.access.policy.BackofficeAccessPolicy;
+import com.safori.domain.access.service.AccessGroupDomainService;
+import com.safori.domain.account.repository.BackofficeAccountRepository;
+import com.safori.domain.care.repository.CareRecipientRepository;
+import com.safori.domain.care.service.CareRelationDomainService;
+import com.safori.domain.organization.repository.OrganizationMemberRepository;
 import com.safori.domain.user.entity.Gender;
 import com.safori.domain.user.service.UserDomainService;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +30,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -46,6 +56,12 @@ class RecipientStatusBoardTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired CreateOrganizationUseCase createOrganizationUseCase;
     @Autowired UserDomainService userDomainService;
+    @Autowired BackofficeAccountRepository accounts;
+    @Autowired OrganizationMemberRepository members;
+    @Autowired AccessGroupDomainService groups;
+    @Autowired BackofficeAccessPolicy policy;
+    @Autowired CareRecipientRepository recipients;
+    @Autowired CareRelationDomainService relations;
 
     private MockMvc mockMvc;
     private String token;
@@ -119,6 +135,61 @@ class RecipientStatusBoardTest {
         perform(get(RECIPIENTS), null)
                 .andExpect(jsonPath("$.result.counts.total").value(2))
                 .andExpect(jsonPath("$.result.recipients.items[*].careRecipientId").value(contains(e1, e2)));
+    }
+
+    @Test
+    @DisplayName("보호자도 겸하는 담당자에게 직원 현황과 집계는 배정된 대상자만 보여 준다")
+    void workerBoardExcludesGuardianOnlyRecipient() throws Exception {
+        linkAsGuardian(e3);
+        token = workerToken;
+
+        perform(get("/v1/api/guardian/care-recipients"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.recipients.items[*].careRecipientId").value(contains(e3)))
+                .andExpect(jsonPath("$.result.recipients.items[0].reasonMessage").doesNotExist());
+        perform(get(RECIPIENTS + "/" + e3), null).andExpect(status().isForbidden());
+
+        perform(get(RECIPIENTS), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.recipients.items[*].careRecipientId").value(contains(e1, e2)))
+                .andExpect(jsonPath("$.result.recipients.totalElements").value(2))
+                .andExpect(jsonPath("$.result.counts.total").value(2))
+                .andExpect(jsonPath("$.result.counts.interest").value(0));
+    }
+
+    @Test
+    @DisplayName("보호자로만 연결된 대상자를 검색하면 직원 현황의 결과와 탭 집계에 포함되지 않는다")
+    void workerSearchExcludesGuardianOnlyCounts() throws Exception {
+        linkAsGuardian(e3);
+        token = workerToken;
+        perform(get(RECIPIENTS).param("keyword", "김철수").param("statusCode", "URGENT"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.recipients.items").isEmpty())
+                .andExpect(jsonPath("$.result.counts.total").value(0))
+                .andExpect(jsonPath("$.result.counts.interest").value(0));
+    }
+
+    @Test
+    @DisplayName("배정으로 받은 권한과 연결로 받은 권한을 함께 요구하면 두 관계가 모두 있는 대상자만 센다")
+    void assignedAndLinkedScopesMustMatchSameRecipient() {
+        Long memberId = linkAsGuardian(e1);
+        var scope = policy.statusBoardScope(memberId,
+                Set.of(PermissionCode.CARE_STATUS_READ, PermissionCode.GUARDIAN_STATUS_READ));
+
+        var counts = recipients.countStatusBoard(scope.organizationId(), scope.organizationMemberId(),
+                scope.organizationWide(), scope.includesAssigned(), scope.includesLinked(), scope.requiresBoth(),
+                null, null);
+        assertThat(counts.total()).isOne();
+        assertThat(counts.urgent()).isOne();
+        assertThat(counts.caution()).isZero();
+    }
+
+    private Long linkAsGuardian(String recipientId) {
+        var account = accounts.findByLoginId("worker001").orElseThrow();
+        var member = members.findCurrentByAccount(account).orElseThrow();
+        groups.addMember(groups.getSystemGroup(member.getOrganization(), RoleTemplateCode.GUARDIAN), member);
+        relations.linkGuardian(recipients.findByPublicId(recipientId).orElseThrow(), member, null);
+        return member.getId();
     }
 
     @Test

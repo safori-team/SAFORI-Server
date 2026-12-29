@@ -122,6 +122,17 @@ public class BackofficeAccessPolicy {
                 .orElseGet(RecipientAccessScope::none);
     }
 
+    /** 현황에 필요한 권한별 범위를 같은 구성원과 권한 조회 결과에서 계산한다. */
+    public StatusBoardScope statusBoardScope(Long organizationMemberId, Set<PermissionCode> required) {
+        return loadActiveMember(organizationMemberId)
+                .map(member -> {
+                    EffectivePermissions permissions = permissionResolver.resolve(member);
+                    return StatusBoardScope.intersect(member.getOrganization().getId(), member.getId(),
+                            required.stream().map(permissions::scopesOf).toList());
+                })
+                .orElseGet(StatusBoardScope::none);
+    }
+
     // -- 내부 판정 ----------------------------------------------------------------------
 
     private boolean isAccessible(OrganizationMember member, PermissionCode permission, CareRecipient recipient) {
