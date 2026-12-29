@@ -109,6 +109,14 @@ public class BackofficeAccessPolicy {
                 .orElse(false);
     }
 
+    /** 직원 일지는 활성 구성원의 권한을 한 번만 읽어 대상자 범위를 계산한다. */
+    public JournalListScope staffJournalScope(Long organizationMemberId) {
+        return loadActiveMember(organizationMemberId)
+                .map(member -> JournalListScope.staff(member.getOrganization().getId(), member.getId(),
+                        permissionResolver.resolve(member)))
+                .orElseGet(JournalListScope::none);
+    }
+
     /**
      * 목록·검색·count·export 조회에 걸 범위 조건.
      * {@code CareRecipientAdaptor#queryAccessible(RecipientAccessScope, Pageable)}에 그대로 넘긴다.
