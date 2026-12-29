@@ -4,11 +4,10 @@ import com.safori.api.common.dto.PagedResponse;
 import com.safori.api.recipient.dto.RecipientAssignmentFilter;
 import com.safori.api.recipient.dto.RecipientListResponse;
 import com.safori.common.annotation.UseCase;
-import com.safori.domain.access.entity.DataScope;
 import com.safori.domain.access.entity.PermissionCode;
 import com.safori.domain.access.policy.BackofficeAccessPolicy;
 import com.safori.domain.access.policy.BackofficeActor;
-import com.safori.domain.access.policy.RecipientAccessScope;
+import com.safori.domain.access.policy.StatusBoardScope;
 import com.safori.domain.care.entity.CareStatusCode;
 import com.safori.domain.care.model.RecipientStatusCounts;
 import com.safori.domain.care.model.RecipientStatusRow;
@@ -36,19 +35,20 @@ public class ListRecipientsUseCase {
     public RecipientListResponse execute(BackofficeActor actor, CareStatusCode statusCode,
                                          RecipientAssignmentFilter assignment, String keyword, String managerId,
                                          int page, int size) {
-        return query(accessPolicy.recipientScope(actor.organizationMemberId(), PermissionCode.RECIPIENT_READ),
-                statusCode, assignment, keyword, managerId, page, size);
+        StatusBoardScope scope = accessPolicy.statusBoardScope(actor.organizationMemberId(),
+                Set.of(PermissionCode.RECIPIENT_READ, PermissionCode.CARE_STATUS_READ, PermissionCode.CARE_REASON_READ));
+        return query(scope, statusCode, assignment, keyword, managerId, page, size);
     }
 
     /** 운영자 콘솔: 기관의 대상자 전체(권한 범위 없이). 형식은 {@link #execute}와 같다. */
     @Transactional(readOnly = true)
     public RecipientListResponse forOperator(Long organizationId, CareStatusCode statusCode, String keyword,
                                              int page, int size) {
-        return query(new RecipientAccessScope(organizationId, null, Set.of(DataScope.ORGANIZATION)),
+        return query(StatusBoardScope.organization(organizationId),
                 statusCode, RecipientAssignmentFilter.ALL, keyword, null, page, size);
     }
 
-    private RecipientListResponse query(RecipientAccessScope scope, CareStatusCode statusCode,
+    private RecipientListResponse query(StatusBoardScope scope, CareStatusCode statusCode,
                                         RecipientAssignmentFilter assignment, String keyword, String managerId,
                                         int page, int size) {
         PageRequest pageable = PageRequest.of(page - 1, size);
@@ -61,12 +61,12 @@ public class ListRecipientsUseCase {
 
         Page<RecipientListResponse.Item> recipients = recipientRepository.findStatusBoard(
                         scope.organizationId(), scope.organizationMemberId(), scope.organizationWide(),
-                        scope.includesAssigned(), scope.includesLinked(), name, manager, statusCode,
-                        assignment.assigned(), pageable)
+                        scope.includesAssigned(), scope.includesLinked(), scope.requiresBoth(),
+                        name, manager, statusCode, assignment.assigned(), pageable)
                 .map(ListRecipientsUseCase::toItem);
         RecipientStatusCounts c = recipientRepository.countStatusBoard(
                 scope.organizationId(), scope.organizationMemberId(), scope.organizationWide(),
-                scope.includesAssigned(), scope.includesLinked(), name, manager);
+                scope.includesAssigned(), scope.includesLinked(), scope.requiresBoth(), name, manager);
         return new RecipientListResponse(
                 new RecipientListResponse.Counts(c.total(), c.assigned(), c.total() - c.assigned(),
                         c.urgent(), c.caution(), c.interest()),
@@ -79,8 +79,8 @@ public class ListRecipientsUseCase {
      */
     @Transactional(readOnly = true)
     public RecipientListResponse forGuardian(BackofficeActor actor, int page, int size) {
-        RecipientAccessScope scope = accessPolicy.recipientScope(actor.organizationMemberId(),
-                PermissionCode.GUARDIAN_STATUS_READ);
+        StatusBoardScope scope = accessPolicy.statusBoardScope(actor.organizationMemberId(),
+                Set.of(PermissionCode.GUARDIAN_STATUS_READ));
         PageRequest pageable = PageRequest.of(page - 1, size);
         if (scope.isEmpty()) {
             return new RecipientListResponse(new RecipientListResponse.Counts(0, 0, 0, 0, 0, 0),
@@ -88,7 +88,8 @@ public class ListRecipientsUseCase {
         }
         Page<RecipientListResponse.Item> recipients = recipientRepository.findStatusBoard(
                         scope.organizationId(), scope.organizationMemberId(), scope.organizationWide(),
-                        scope.includesAssigned(), scope.includesLinked(), null, null, null, null, pageable)
+                        scope.includesAssigned(), scope.includesLinked(), scope.requiresBoth(),
+                        null, null, null, null, pageable)
                 .map(row -> new RecipientListResponse.Item(row.recipientPublicId(), row.name(), null,
                         row.birthDate(), null, null, null, null, null, null, null));
         return new RecipientListResponse(

@@ -75,7 +75,7 @@ public interface CareRecipientRepository extends JpaRepository<CareRecipient, Lo
                                        Pageable pageable);
 
     /**
-     * 대상자 현황·목록. 조회 범위(기관 전체 / 본인 배정 / 본인 연결)는 {@link #findAccessible}과 같다.
+     * 대상자 현황·목록. 권한별 범위가 서로 다르면 배정과 연결이 모두 필요할 수 있다.
      * 정렬: 상태 코드 높은 순 → 감지 시각 최신순 → 대상자 id(같은 값끼리 순서 고정).
      *
      * @param assigned null이면 배정 여부로 거르지 않는다
@@ -96,6 +96,7 @@ public interface CareRecipientRepository extends JpaRepository<CareRecipient, Lo
                                              @Param("organizationWide") boolean organizationWide,
                                              @Param("includesAssigned") boolean includesAssigned,
                                              @Param("includesLinked") boolean includesLinked,
+                                             @Param("requiresBoth") boolean requiresBoth,
                                              @Param("keyword") String keyword,
                                              @Param("managerId") String managerId,
                                              @Param("statusCode") CareStatusCode statusCode,
@@ -114,6 +115,7 @@ public interface CareRecipientRepository extends JpaRepository<CareRecipient, Lo
                                            @Param("organizationWide") boolean organizationWide,
                                            @Param("includesAssigned") boolean includesAssigned,
                                            @Param("includesLinked") boolean includesLinked,
+                                           @Param("requiresBoth") boolean requiresBoth,
                                            @Param("keyword") String keyword,
                                            @Param("managerId") String managerId);
 
@@ -130,7 +132,8 @@ public interface CareRecipientRepository extends JpaRepository<CareRecipient, Lo
               AND (
                     :organizationWide = TRUE
                  OR (:includesAssigned = TRUE AND w.id = :memberId)
-                 OR (:includesLinked = TRUE AND EXISTS (
+                 OR ((:includesLinked = TRUE OR (:requiresBoth = TRUE AND w.id = :memberId))
+                     AND EXISTS (
                         SELECT 1 FROM GuardianRecipientLink l
                         WHERE l.recipient = r AND l.guardian.id = :memberId AND l.endedAt IS NULL))
               )
