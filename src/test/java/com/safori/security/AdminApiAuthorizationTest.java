@@ -4,6 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.safori.api.operator.dto.CreateOrganizationRequest;
 import com.safori.api.operator.service.CreateOrganizationUseCase;
+import com.safori.domain.access.entity.RoleTemplateCode;
+import com.safori.domain.access.service.AccessGroupDomainService;
+import com.safori.domain.account.repository.BackofficeAccountRepository;
+import com.safori.domain.care.repository.CareRecipientRepository;
+import com.safori.domain.organization.repository.OrganizationMemberRepository;
 import com.safori.domain.user.entity.Gender;
 import com.safori.domain.user.service.UserDomainService;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +27,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.time.LocalDate;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,6 +50,10 @@ class AdminApiAuthorizationTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired CreateOrganizationUseCase createOrganizationUseCase;
     @Autowired UserDomainService userDomainService;
+    @Autowired BackofficeAccountRepository accounts;
+    @Autowired OrganizationMemberRepository members;
+    @Autowired AccessGroupDomainService groups;
+    @Autowired CareRecipientRepository recipients;
 
     private MockMvc mockMvc;
     private String admin;
@@ -51,6 +61,7 @@ class AdminApiAuthorizationTest {
     private String guardian;
     private String assigned;
     private String other;
+    private String publicJournal;
     private String hiddenJournal;
 
     @BeforeEach
@@ -75,7 +86,8 @@ class AdminApiAuthorizationTest {
         worker = signIn("worker001", "workPass1234");
         guardian = signIn("guard001", "guardPass1234");
 
-        call(worker, post(RECIPIENTS + "/" + assigned + "/journals"), journal(true));
+        publicJournal = json(call(worker, post(RECIPIENTS + "/" + assigned + "/journals"), journal(true)))
+                .at("/result/journalId").asText();
         hiddenJournal = json(call(worker, post(RECIPIENTS + "/" + assigned + "/journals"), journal(false)))
                 .at("/result/journalId").asText();
     }
@@ -148,6 +160,105 @@ class AdminApiAuthorizationTest {
 
         call(worker, get("/v1/api/guardian/journals"), null).andExpect(status().isForbidden());
         call(admin, get("/v1/api/guardian/care-recipients"), null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("보호자 일지 목록은 요청한 연결 대상자의 공개 일지만 세고 다른 대상자와 없는 대상자는 똑같이 거절한다")
+    void guardianChecksExpectedRecipient() throws Exception {
+        call(guardian, guardianJournals(assigned), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.journals.totalElements").value(1))
+                .andExpect(jsonPath("$.result.journals.items[0].careRecipientId").value(assigned));
+        for (String id : new String[]{other, "unknown"}) {
+            call(guardian, guardianJournals(id), null).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value(4002))
+                    .andExpect(jsonPath("$.result").doesNotExist());
+        }
+    }
+
+    @Test
+    @DisplayName("대상자 연결을 해제하거나 바꾸면 이전 목록 요청은 거절하고 새 대상자의 빈 목록은 허용한다")
+    void guardianRelinkWithNoJournals() throws Exception {
+        String guardianId = accounts.findByLoginId("guard001").orElseThrow().getAccountUuid();
+        call(admin, delete(RECIPIENTS + "/" + assigned + "/guardians/" + guardianId), null)
+                .andExpect(status().isOk());
+        call(guardian, guardianJournals(assigned), null).andExpect(status().isForbidden());
+        call(guardian, get("/v1/api/guardian/care-recipients/" + assigned + "/journals/" + publicJournal), null)
+                .andExpect(status().isForbidden());
+        call(guardian, get("/v1/api/guardian/journals"), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.journals.items").isEmpty());
+
+        call(admin, put(RECIPIENTS + "/" + other + "/guardians"),
+                "{\"guardianId\":\"" + guardianId + "\",\"relation\":\"CHILD\"}")
+                .andExpect(status().isOk());
+        call(guardian, guardianJournals(assigned).param("page", "2"), null)
+                .andExpect(status().isForbidden());
+        call(guardian, guardianJournals(other), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.journals.totalElements").value(0));
+        call(guardian, get("/v1/api/guardian/journals"), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.journals.items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("연결된 대상자라도 이용 종료 후에는 보호자 일지 목록 조회를 거절한다")
+    void guardianInactiveRecipient() throws Exception {
+        recipients.findByPublicId(assigned).orElseThrow().deactivate();
+        call(guardian, guardianJournals(assigned), null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("대상자 식별자가 비었거나 중복되면 생략으로 처리하지 않는다")
+    void guardianInvalidExpectedRecipient() throws Exception {
+        call(guardian, guardianJournals(""), null).andExpect(status().isForbidden());
+        call(guardian, guardianJournals("  "), null).andExpect(status().isForbidden());
+        call(guardian, guardianJournals(assigned, assigned), null).andExpect(status().isForbidden());
+        call(guardian, guardianJournals(assigned, other), null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("직원 권한도 가진 보호자에게도 연결 대상자 지정 시 공개 일지만 보여 준다")
+    void guardianExpectedRecipientDoesNotInheritWorkLogAccess() throws Exception {
+        addStaffRoleToGuardian();
+        call(guardian, guardianJournals(assigned), null)
+                .andExpect(jsonPath("$.result.journals.totalElements").value(1));
+        call(guardian, guardianJournals(other), null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("이전 앱의 보호자 목록에서도 직원 조회 범위를 합치지 않는다")
+    void guardianLegacyListDoesNotInheritWorkLogAccess() throws Exception {
+        addStaffRoleToGuardian();
+        call(guardian, get("/v1/api/guardian/journals").param("from", "2026-09-01").param("to", "2026-09-30"), null)
+                .andExpect(jsonPath("$.result.journals.totalElements").value(1))
+                .andExpect(jsonPath("$.result.journals.items[0].careRecipientId").value(assigned));
+    }
+
+    @Test
+    @DisplayName("직원 권한이 있어도 보호자 상세에서는 현재 연결된 대상자의 공개 일지만 열 수 있다")
+    void guardianDetailDoesNotInheritWorkLogAccess() throws Exception {
+        addStaffRoleToGuardian();
+        String path = "/v1/api/guardian/care-recipients/" + assigned + "/journals/";
+        call(guardian, get(RECIPIENTS + "/" + assigned + "/journals/" + hiddenJournal), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.guardianVisible").value(false));
+        call(guardian, get(path + publicJournal), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.guardianVisible").value(true));
+        call(guardian, get(path + hiddenJournal), null)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(4458))
+                .andExpect(jsonPath("$.result").doesNotExist());
+        call(guardian, get("/v1/api/guardian/care-recipients/" + other + "/journals/" + publicJournal), null)
+                .andExpect(status().isForbidden());
+    }
+
+    private void addStaffRoleToGuardian() throws Exception {
+        var member = members.findCurrentByAccount(accounts.findByLoginId("guard001").orElseThrow()).orElseThrow();
+        groups.addMember(groups.getSystemGroup(member.getOrganization(), RoleTemplateCode.ORG_ADMIN), member);
+        call(guardian, get("/v1/api/admin/journals").param("from", "2026-09-01").param("to", "2026-09-30"), null)
+                .andExpect(jsonPath("$.result.journals.totalElements").value(2));
+    }
+
+    private static MockHttpServletRequestBuilder guardianJournals(String... expectedIds) {
+        return get("/v1/api/guardian/journals").param("from", "2026-09-01").param("to", "2026-09-30")
+                .param("expectedCareRecipientId", expectedIds);
     }
 
     private static String journal(boolean guardianVisible) {

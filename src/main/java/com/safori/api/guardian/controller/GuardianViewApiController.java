@@ -64,14 +64,18 @@ public class GuardianViewApiController {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "- `4460`: 조회 기간이 올바르지 않습니다")
+    @ApiResponse(responseCode = "403", description = "4002: 요청한 대상자와 현재 연결된 대상자가 다릅니다")
     @GetMapping("/journals")
     public ApiResponseDto<JournalListResponse> listJournals(
             @Parameter(hidden = true) @AuthenticationPrincipal BackofficeActor actor,
+            @Parameter(description = "보호자 화면에서 확인한 대상자 식별자. 지정하면 현재 연결과 일치할 때만 공개 일지를 조회합니다.")
+            @RequestParam(required = false) String expectedCareRecipientId,
             @Parameter(description = "조회 시작일 (확인 일시 기준)", example = "2026-09-01") @RequestParam(required = false) LocalDate from,
             @Parameter(description = "조회 종료일 (이날 포함)", example = "2026-09-30") @RequestParam(required = false) LocalDate to,
             @Parameter(description = "페이지 (1부터)") @RequestParam(defaultValue = "1") @Min(1) int page,
             @Parameter(description = "페이지 크기") @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return ApiResponseDto.onSuccess(careJournalUseCase.list(actor, null, null, from, to, page, size));
+        return ApiResponseDto.onSuccess(careJournalUseCase.listForGuardian(
+                actor, expectedCareRecipientId, from, to, page, size));
     }
 
     @Operation(operationId = "guardianGetJournal", summary = "일지 상세 (보호자)",
@@ -89,6 +93,6 @@ public class GuardianViewApiController {
             @Parameter(hidden = true) @AuthenticationPrincipal BackofficeActor actor,
             @Parameter(description = "대상자 식별자 (public_id)") @PathVariable String careRecipientId,
             @Parameter(description = "일지 식별자") @PathVariable String journalId) {
-        return ApiResponseDto.onSuccess(careJournalUseCase.get(actor, careRecipientId, journalId));
+        return ApiResponseDto.onSuccess(careJournalUseCase.getForGuardian(actor, careRecipientId, journalId));
     }
 }

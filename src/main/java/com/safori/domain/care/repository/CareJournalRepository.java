@@ -32,6 +32,7 @@ public interface CareJournalRepository extends JpaRepository<CareJournal, Long> 
      * 일지 목록. 조회 범위(기관 전체 / 현재 본인 배정 / 현재 본인 연결)는 대상자 현황과 같고, 연결 범위(보호자)로만
      * 보는 일지는 보호자 공개 일지뿐이다. 확인 일시 {@code [from, to)} 안에서 최신순(같으면 id 역순).
      *
+     * @param recipientId 보호자 연결을 확인한 대상자의 내부 ID. null이면 조회 범위 내 전체
      * @param keyword   대상자 이름 또는 작성자 이름 (부분 일치). null이면 거르지 않는다
      * @param managerId 작성자(계정 UUID). null이면 거르지 않는다
      */
@@ -45,6 +46,7 @@ public interface CareJournalRepository extends JpaRepository<CareJournal, Long> 
                                       @Param("organizationWide") boolean organizationWide,
                                       @Param("includesAssigned") boolean includesAssigned,
                                       @Param("includesLinked") boolean includesLinked,
+                                      @Param("recipientId") Long recipientId,
                                       @Param("keyword") String keyword,
                                       @Param("managerId") String managerId,
                                       @Param("from") LocalDateTime from,
@@ -69,6 +71,7 @@ public interface CareJournalRepository extends JpaRepository<CareJournal, Long> 
                         SELECT 1 FROM GuardianRecipientLink l
                         WHERE l.recipient = r AND l.guardian.id = :memberId AND l.endedAt IS NULL))
               )
+              AND (:recipientId IS NULL OR r.id = :recipientId)
               AND j.confirmedAt >= :from AND j.confirmedAt < :to
               AND (:managerId IS NULL OR wa.accountUuid = :managerId)
               AND (:keyword IS NULL OR u.name LIKE CONCAT('%', :keyword, '%') OR wa.name LIKE CONCAT('%', :keyword, '%'))

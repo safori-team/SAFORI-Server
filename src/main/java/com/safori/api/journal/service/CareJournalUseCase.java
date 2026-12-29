@@ -10,6 +10,8 @@ import com.safori.api.recipient.dto.RecipientDetailResponse;
 import com.safori.api.recipient.service.OrganizationRecipients;
 import com.safori.api.common.service.OrganizationMembers;
 import com.safori.common.annotation.UseCase;
+import com.safori.common.exception.ErrorStatus;
+import com.safori.common.exception.GeneralException;
 import com.safori.domain.access.entity.DataScope;
 import com.safori.domain.access.entity.PermissionCode;
 import com.safori.domain.access.policy.BackofficeAccessPolicy;
@@ -24,6 +26,7 @@ import com.safori.domain.care.model.JournalListRow;
 import com.safori.domain.care.model.JournalSelectionInput;
 import com.safori.domain.care.repository.CareJournalRepository;
 import com.safori.domain.care.repository.CareJournalSelectionRepository;
+import com.safori.domain.care.repository.GuardianRecipientLinkRepository;
 import com.safori.domain.care.repository.JournalOptionGroupRepository;
 import com.safori.domain.care.repository.JournalOptionRepository;
 import com.safori.domain.care.service.CareJournalDomainService;
@@ -31,6 +34,7 @@ import com.safori.domain.user.adaptor.UserAdaptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -65,6 +69,7 @@ public class CareJournalUseCase {
     private final CareJournalDomainService journalDomainService;
     private final CareJournalRepository journalRepository;
     private final CareJournalSelectionRepository selectionRepository;
+    private final GuardianRecipientLinkRepository linkRepository;
     private final JournalOptionGroupRepository groupRepository;
     private final JournalOptionRepository optionRepository;
     private final UserAdaptor userAdaptor;
@@ -96,6 +101,17 @@ public class CareJournalUseCase {
         CareRecipient recipient = organizationRecipients.get(actor, careRecipientId);
         CareJournal journal = journalOf(recipient, journalId);
         if (!journal.isGuardianVisible() && !canReadWorkLog(actor, recipient)) {
+            throw CareHandler.JOURNAL_NOT_FOUND;
+        }
+        return detail(recipient, journal, selectionRepository.findByJournals(List.of(journal)));
+    }
+
+    /** 보호자 전용 경로에서는 직원 조회 권한이 있어도 비공개 일지를 열 수 없다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public JournalDetailResponse getForGuardian(BackofficeActor actor, String careRecipientId, String journalId) {
+        CareRecipient recipient = requireLinkedRecipient(actor, guardianScope(actor), careRecipientId);
+        CareJournal journal = journalOf(recipient, journalId);
+        if (!journal.isGuardianVisible()) {
             throw CareHandler.JOURNAL_NOT_FOUND;
         }
         return detail(recipient, journal, selectionRepository.findByJournals(List.of(journal)));
@@ -168,20 +184,57 @@ public class CareJournalUseCase {
     @Transactional(readOnly = true)
     public JournalListResponse list(BackofficeActor actor, String keyword, String managerId, LocalDate from,
                                     LocalDate to, int page, int size) {
+        return list(journalScope(actor), null, keyword, managerId, from, to, page, size);
+    }
+
+    /** 빈 목록과 연결 변경을 구분하도록 연결 확인과 일지 조회에 같은 스냅샷을 쓴다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public JournalListResponse listForGuardian(BackofficeActor actor, String expectedCareRecipientId, LocalDate from,
+                                               LocalDate to, int page, int size) {
+        RecipientAccessScope linked = guardianScope(actor);
+        Long recipientId = expectedCareRecipientId == null ? null
+                : requireLinkedRecipient(actor, linked, expectedCareRecipientId).getId();
+        return list(linked, recipientId, null, null, from, to, page, size);
+    }
+
+    /** 보호자 화면은 직원 권한과 합치지 않고 현재 연결 범위만 사용한다. */
+    private RecipientAccessScope guardianScope(BackofficeActor actor) {
+        RecipientAccessScope guardian = accessPolicy.recipientScope(actor.organizationMemberId(),
+                PermissionCode.GUARDIAN_STATUS_READ);
+        return guardian.includesLinked()
+                ? new RecipientAccessScope(guardian.organizationId(), guardian.organizationMemberId(),
+                        Set.of(DataScope.LINKED_RECIPIENT))
+                : RecipientAccessScope.none();
+    }
+
+    private CareRecipient requireLinkedRecipient(BackofficeActor actor, RecipientAccessScope linked, String expectedId) {
+        if (linked.isEmpty()) {
+            throw new GeneralException(ErrorStatus._FORBIDDEN);
+        }
+        return linkRepository.findFirstByGuardianAndEndedAtIsNull(organizationMembers.actorOf(actor))
+                .filter(link -> linked.organizationId().equals(link.getOrganization().getId()))
+                .map(link -> link.getRecipient())
+                .filter(CareRecipient::isActive)
+                .filter(r -> linked.organizationId().equals(r.getOrganization().getId()))
+                .filter(r -> expectedId.equals(r.getPublicId()))
+                .orElseThrow(() -> new GeneralException(ErrorStatus._FORBIDDEN));
+    }
+
+    private JournalListResponse list(RecipientAccessScope scope, Long recipientId, String keyword, String managerId,
+                                     LocalDate from, LocalDate to, int page, int size) {
         LocalDate end = to != null ? to : LocalDate.now();
         LocalDate start = from != null ? from : end.minusDays(DEFAULT_PERIOD_DAYS - 1);
         if (start.isAfter(end)) {
             throw CareHandler.JOURNAL_INVALID_PERIOD;
         }
         PageRequest pageable = PageRequest.of(page - 1, size);
-        RecipientAccessScope scope = journalScope(actor);
         if (scope.isEmpty()) {
             return new JournalListResponse(start, end, PagedResponse.from(Page.empty(pageable)));
         }
 
         Page<JournalListRow> rows = journalRepository.findJournals(scope.organizationId(),
                 scope.organizationMemberId(), scope.organizationWide(), scope.includesAssigned(),
-                scope.includesLinked(), StringUtils.hasText(keyword) ? keyword.trim() : null,
+                scope.includesLinked(), recipientId, StringUtils.hasText(keyword) ? keyword.trim() : null,
                 StringUtils.hasText(managerId) ? managerId : null,
                 start.atStartOfDay(), end.plusDays(1).atStartOfDay(), pageable);
         Map<Long, List<CareJournalSelection>> selections = rows.isEmpty() ? Map.of()
