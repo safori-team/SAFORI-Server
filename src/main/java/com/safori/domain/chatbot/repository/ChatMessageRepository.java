@@ -15,7 +15,7 @@ import java.util.Optional;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
-    Page<ChatMessage> findBySession_IdOrderByCreatedDateDesc(String sessionId, Pageable pageable);
+    Page<ChatMessage> findBySession_IdOrderByCreatedDateDescIdDesc(String sessionId, Pageable pageable);
 
     long countBySession_Id(String sessionId);
 

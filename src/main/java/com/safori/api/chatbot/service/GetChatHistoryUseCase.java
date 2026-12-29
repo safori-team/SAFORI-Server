@@ -18,10 +18,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @UseCase
 @RequiredArgsConstructor
@@ -37,6 +39,7 @@ public class GetChatHistoryUseCase {
     private final ConversationTurnPolicy turnPolicy;
     private final ChatbotMessageMapper mapper;
 
+    @Transactional(readOnly = true)
     public ChatHistoryResponse execute(String username, String sessionId, int page, int size) {
         if (page < 1) page = 1;
         if (size < 1) size = DEFAULT_SIZE;
@@ -84,10 +87,12 @@ public class GetChatHistoryUseCase {
             ));
         }
 
-        // 세션 레벨 상태는 페이지와 무관하게 최신 턴 기준 — page≥2에서도 입력창 잠금을 판단할 수 있도록
-        ChatReplyStatus sessionReplyStatus = chatMessageAdaptor.queryLatestBySessionId(sessionId)
-                .map(ChatMessage::getReplyStatus)
-                .orElse(null);
+        // 첫 페이지를 읽은 직후 답변이 완성돼도 말풍선과 세션 상태가 엇갈리지 않도록 같은 행을 쓴다.
+        // 과거 페이지에는 최신 턴이 없으므로 별도로 조회한다.
+        Optional<ChatMessage> latest = page == 1
+                ? p.stream().findFirst()
+                : chatMessageAdaptor.queryLatestBySessionId(sessionId);
+        ChatReplyStatus sessionReplyStatus = latest.map(ChatMessage::getReplyStatus).orElse(null);
 
         // 턴 소진과 위기 종료는 별개 경로다 — 위기는 2턴째에도 닫을 수 있어 턴 수로 복원되지 않는다
         boolean crisisClosed = session.isCrisisClosed();
