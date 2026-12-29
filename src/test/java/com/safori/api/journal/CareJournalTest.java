@@ -4,6 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.safori.api.operator.dto.CreateOrganizationRequest;
 import com.safori.api.operator.service.CreateOrganizationUseCase;
+import com.safori.domain.access.entity.RoleTemplateCode;
+import com.safori.domain.access.service.AccessGroupDomainService;
+import com.safori.domain.account.repository.BackofficeAccountRepository;
+import com.safori.domain.care.service.CareRelationDomainService;
+import com.safori.domain.organization.repository.OrganizationMemberRepository;
 import com.safori.domain.user.entity.Gender;
 import com.safori.domain.user.service.UserDomainService;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +49,10 @@ class CareJournalTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired CreateOrganizationUseCase createOrganizationUseCase;
     @Autowired UserDomainService userDomainService;
+    @Autowired BackofficeAccountRepository accounts;
+    @Autowired OrganizationMemberRepository members;
+    @Autowired AccessGroupDomainService groups;
+    @Autowired CareRelationDomainService relations;
 
     private MockMvc mockMvc;
     private String token;
@@ -153,6 +162,42 @@ class CareJournalTest {
                 .andExpect(jsonPath("$.code").value(4460));
         perform(get("/v1/api/admin/journals"), null)
                 .andExpect(jsonPath("$.result.to").value(LocalDate.now().toString()));
+    }
+
+    @Test
+    @DisplayName("담당자가 보호자를 겸해도 배정이 끝난 대상자의 공개 일지는 보호자 목록에만 표시한다")
+    void staffJournalsExcludeGuardianOnlyRecipient() throws Exception {
+        var account = accounts.findByLoginId("worker001").orElseThrow();
+        var member = members.findCurrentByAccount(account).orElseThrow();
+        var user = userDomainService.registerUser("elder002", "elderPass1", "이철수", Gender.MALE,
+                LocalDate.of(1959, 6, 1), null, null);
+        var other = relations.registerRecipient(member.getOrganization(), user.getId());
+        relations.assignWorker(other, member, null, null);
+        String body = journal("""
+                {"optionCode":"VISIT"},{"optionCode":"CONTACTED"},{"optionCode":"NO_ISSUE"}
+                """);
+        String assigned = json(perform(post(RECIPIENTS + "/" + recipient + "/journals"), body)
+                .andExpect(status().isOk())).at("/result/journalId").asText();
+        String linked = json(perform(post(RECIPIENTS + "/" + other.getPublicId() + "/journals"), body)
+                .andExpect(status().isOk())).at("/result/journalId").asText();
+        relations.endAssignment(other, null);
+        groups.addMember(groups.getSystemGroup(member.getOrganization(), RoleTemplateCode.GUARDIAN), member);
+        relations.linkGuardian(other, member, null);
+
+        perform(get(RECIPIENTS + "/" + other.getPublicId() + "/journals/" + linked), null)
+                .andExpect(status().isForbidden());
+        perform(get("/v1/api/guardian/journals").param("from", "2026-09-01").param("to", "2026-09-30")
+                .param("expectedCareRecipientId", other.getPublicId()), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.journals.items[*].journalId").value(contains(linked)));
+        perform(get("/v1/api/admin/journals").param("from", "2026-09-01").param("to", "2026-09-30"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.journals.items[*].journalId").value(contains(assigned)))
+                .andExpect(jsonPath("$.result.journals.totalElements").value(1));
+        perform(get("/v1/api/admin/journals").param("from", "2026-09-01").param("to", "2026-09-30")
+                .param("managerId", account.getAccountUuid()).param("size", "1"), null)
+                .andExpect(jsonPath("$.result.journals.totalElements").value(1))
+                .andExpect(jsonPath("$.result.journals.items[*].journalId").value(contains(assigned)));
     }
 
     @Test

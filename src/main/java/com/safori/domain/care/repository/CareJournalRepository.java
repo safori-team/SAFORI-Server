@@ -46,6 +46,7 @@ public interface CareJournalRepository extends JpaRepository<CareJournal, Long> 
                                       @Param("organizationWide") boolean organizationWide,
                                       @Param("includesAssigned") boolean includesAssigned,
                                       @Param("includesLinked") boolean includesLinked,
+                                      @Param("requiresBoth") boolean requiresBoth,
                                       @Param("recipientId") Long recipientId,
                                       @Param("keyword") String keyword,
                                       @Param("managerId") String managerId,
@@ -67,7 +68,10 @@ public interface CareJournalRepository extends JpaRepository<CareJournal, Long> 
                  OR (:includesAssigned = TRUE AND EXISTS (
                         SELECT 1 FROM CareAssignment a
                         WHERE a.recipient = r AND a.worker.id = :memberId AND a.endedAt IS NULL))
-                 OR (:includesLinked = TRUE AND j.guardianVisible = TRUE AND EXISTS (
+                 OR ((:includesLinked = TRUE OR (:requiresBoth = TRUE AND EXISTS (
+                        SELECT 1 FROM CareAssignment a
+                        WHERE a.recipient = r AND a.worker.id = :memberId AND a.endedAt IS NULL)))
+                     AND j.guardianVisible = TRUE AND EXISTS (
                         SELECT 1 FROM GuardianRecipientLink l
                         WHERE l.recipient = r AND l.guardian.id = :memberId AND l.endedAt IS NULL))
               )
