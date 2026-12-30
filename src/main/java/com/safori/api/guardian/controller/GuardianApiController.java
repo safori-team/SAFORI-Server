@@ -55,6 +55,10 @@ public class GuardianApiController {
             - `4454`: 존재하지 않는 대상자입니다
             - `4451`: 비활성화된 어르신입니다
             """)
+    @ApiResponse(responseCode = "403", description = """
+            `4002`: 등록에는 `MEMBER_MANAGE`가 필요합니다. 대상자를 함께 연결하려면
+            `GUARDIAN_LINK_MANAGE`, `GUARDIAN_READ`, `RECIPIENT_READ`도 모두 필요합니다.
+            """)
     @PostMapping("/guardians")
     public ApiResponseDto<GuardianDetailResponse> register(
             @Parameter(hidden = true) @AuthenticationPrincipal BackofficeActor actor,

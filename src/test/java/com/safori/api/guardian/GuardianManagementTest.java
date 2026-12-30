@@ -4,11 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.safori.api.operator.dto.CreateOrganizationRequest;
 import com.safori.api.operator.service.CreateOrganizationUseCase;
+import com.safori.domain.access.entity.PermissionCode;
+import com.safori.domain.access.entity.RoleTemplateCode;
+import com.safori.domain.access.service.AccessRoleDomainService;
+import com.safori.domain.organization.repository.OrganizationRepository;
 import com.safori.domain.user.entity.Gender;
 import com.safori.domain.user.service.UserDomainService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -45,8 +51,11 @@ class GuardianManagementTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired CreateOrganizationUseCase createOrganizationUseCase;
     @Autowired UserDomainService userDomainService;
+    @Autowired OrganizationRepository organizationRepository;
+    @Autowired AccessRoleDomainService roleService;
 
     private MockMvc mockMvc;
+    private String organizationPublicId;
     private String token;
     private String younghee;
     private String gildong;
@@ -54,9 +63,9 @@ class GuardianManagementTest {
     @BeforeEach
     void setUp() throws Exception {
         mockMvc = webAppContextSetup(context).addFilters(springSecurityFilterChain).build();
-        createOrganizationUseCase.execute(CreateOrganizationRequest.builder()
+        organizationPublicId = createOrganizationUseCase.execute(CreateOrganizationRequest.builder()
                 .organizationName("행복복지관").adminLoginId("orgadmin01").adminPassword("tempPass1234")
-                .adminName("이관리").adminPhone("01011112222").build());
+                .adminName("이관리").adminPhone("01011112222").build()).organizationPublicId();
         token = "Bearer " + signIn("orgadmin01", "tempPass1234").at("/result/accessToken").asText();
         younghee = recipient("elder001", "김영희");
         gildong = recipient("elder002", "홍길동");
@@ -93,6 +102,24 @@ class GuardianManagementTest {
                 .andExpect(jsonPath("$.result.guardians[0].relationLabel").value("자녀"));
 
         signIn("guard001", "guardPass1234");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PermissionCode.class, names = {"GUARDIAN_LINK_MANAGE", "GUARDIAN_READ", "RECIPIENT_READ"})
+    @DisplayName("연결에 필요한 권한을 하나라도 회수하면 보호자 등록 시 연결을 거부하고 계정을 만들지 않는다")
+    void registerWithLinkRequiresLinkPermissions(PermissionCode revoked) throws Exception {
+        var organization = organizationRepository.findByPublicId(organizationPublicId).orElseThrow();
+        roleService.revokePermission(roleService.getTemplateRole(organization, RoleTemplateCode.ORG_ADMIN), revoked);
+
+        register("guard001", "김희영", younghee, "CHILD", null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4002));
+
+        // 거부된 요청은 아이디를 점유하지 않고, 대상자 없이 등록하면 구성원 관리 권한만으로 충분하다.
+        register("guard001", "김희영", null, null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.loginId").value("guard001"))
+                .andExpect(jsonPath("$.result.careRecipient").doesNotExist());
     }
 
     @Test
