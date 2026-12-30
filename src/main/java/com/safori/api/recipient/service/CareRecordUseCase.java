@@ -38,7 +38,8 @@ public class CareRecordUseCase {
     @Transactional
     public CareRecordResponse changeProcessingStatus(BackofficeActor actor, String careRecipientId, String recordId,
                                                      CareProcessingStatus status) {
-        CareRecipient recipient = organizationRecipients.getForCurrentWorker(actor, careRecipientId);
+        // 담당자 재배정과 기록 변경이 겹쳐도 잠금을 얻은 시점의 담당자와 현재 기록을 기준으로 처리한다.
+        CareRecipient recipient = organizationRecipients.lockForCurrentWorker(actor, careRecipientId);
         return CareRecordResponse.of(
                 recordDomainService.process(recipient, recordId, status, organizationMembers.actorOf(actor)));
     }

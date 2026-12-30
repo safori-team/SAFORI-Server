@@ -206,6 +206,7 @@ public class RecipientApiController {
     @Operation(operationId = "changeCareRecordProcessingStatus", summary = "처리 상태 변경",
             description = """
                     기록 상세에서 담당자가 처리 상태를 바꿉니다. 현재 기록만 바꿀 수 있습니다.
+                    현재와 같은 상태를 요청하면 기존 처리자와 처리 시각을 그대로 반환합니다.
                     `DONE`(완료)으로 바꾸면 대상자의 상태 코드가 X(표시 없음)가 되고, 기록은 이력으로 남습니다.
                     """)
     @ApiResponse(responseCode = "200", description = "변경 성공")

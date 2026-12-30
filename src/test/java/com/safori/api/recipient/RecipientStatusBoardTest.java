@@ -183,6 +183,39 @@ class RecipientStatusBoardTest {
                 .andExpect(jsonPath("$.result.manager").doesNotExist());
     }
 
+    @Test
+    @DisplayName("재배정 후 같은 상태를 요청하면 기존 처리 이력을 유지하고 이전 담당자의 요청은 거절한다")
+    void reassigningDoesNotChangeWhoStartedProcessing() throws Exception {
+        String recordId = json(perform(get(RECIPIENTS + "/" + e1), null)).at("/result/reason/recordId").asText();
+        String path = RECIPIENTS + "/" + e1 + "/records/" + recordId;
+        String inProgress = "{\"processingStatus\":\"IN_PROGRESS\"}";
+        token = workerToken;
+        String startedAt = json(perform(patch(path), inProgress)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.processedAt").isNotEmpty())).at("/result/processedAt").asText();
+
+        token = adminToken;
+        String next = json(perform(post("/v1/api/admin/managers"), """
+                {"name":"김수연","phone":"01087654321","jobTitle":"사회복지사","active":true,
+                 "loginId":"worker002","password":"workPass1234"}
+                """).andExpect(status().isOk())).at("/result/managerId").asText();
+        perform(put(RECIPIENTS + "/" + e1 + "/manager"), "{\"managerId\":\"" + next + "\"}")
+                .andExpect(status().isOk());
+        token = workerToken;
+        perform(patch(path), inProgress)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4002));
+
+        token = signIn("worker002", "workPass1234");
+        perform(patch(path), inProgress)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.processedByName").value("박지현"))
+                .andExpect(jsonPath("$.result.processedAt").value(startedAt));
+        perform(patch(path), "{\"processingStatus\":\"DONE\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.processedByName").value("김수연"));
+    }
+
     private String raise(String recipientId, String reasonType, String message, LocalDateTime detectedAt) throws Exception {
         return json(perform(post("/v1/api/admin/dev/care-recipients/" + recipientId + "/records"),
                 "{\"reasonType\":\"%s\",\"reasonMessage\":\"%s\",\"detectedAt\":\"%s\"}"

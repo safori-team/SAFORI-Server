@@ -45,6 +45,9 @@ public interface CareRecipientRepository extends JpaRepository<CareRecipient, Lo
 
     Optional<CareRecipient> findByPublicId(String publicId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<CareRecipient> findForUpdateByOrganizationIdAndPublicId(Long organizationId, String publicId);
+
     /** 기관별 활성 대상자 수(운영자 기관 목록·상세). 대상자가 없는 기관은 행이 없다. */
     @Query("""
             SELECT new com.safori.domain.organization.model.OrganizationCount(r.organization.id, COUNT(r))
