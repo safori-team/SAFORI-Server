@@ -54,39 +54,23 @@ class DeviceTokenDomainServiceImplTest {
     }
 
     @Test
-    @DisplayName("토큰 삭제 - 본인 소유 토큰이면 삭제한다")
-    void deleteToken_deletesOwnToken() {
+    @DisplayName("사용자 기기 해제는 토큰과 사용자 ID를 함께 전달한다")
+    void deleteToken_matchesUserAtDeletion() {
         User user = User.builder().id(1L).username("user01").build();
-        DeviceToken deviceToken = DeviceToken.builder().id(10L).user(user).token("fcm-token").build();
-        given(deviceTokenRepository.findByToken("fcm-token")).willReturn(Optional.of(deviceToken));
 
         deviceTokenDomainService.deleteToken(user, "fcm-token");
 
-        then(deviceTokenRepository).should().delete(deviceToken);
+        then(deviceTokenRepository).should().deleteForUser("fcm-token", user.getId());
+        then(deviceTokenRepository).shouldHaveNoMoreInteractions();
     }
 
     @Test
-    @DisplayName("토큰 삭제 - 타인 소유 토큰이면 삭제하지 않는다")
-    void deleteToken_ignoresOthersToken() {
-        User owner = User.builder().id(1L).username("user01").build();
-        User requester = User.builder().id(2L).username("user02").build();
-        DeviceToken deviceToken = DeviceToken.builder().id(10L).user(owner).token("fcm-token").build();
-        given(deviceTokenRepository.findByToken("fcm-token")).willReturn(Optional.of(deviceToken));
+    @DisplayName("케어 기기 해제는 토큰과 케어 계정 ID를 함께 전달한다")
+    void deleteAccountToken_matchesAccountAtDeletion() {
+        deviceTokenDomainService.deleteAccountToken(2L, "fcm-token");
 
-        deviceTokenDomainService.deleteToken(requester, "fcm-token");
-
-        then(deviceTokenRepository).should(never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("토큰 삭제 - 없는 토큰이면 무시한다(멱등)")
-    void deleteToken_ignoresMissingToken() {
-        User user = User.builder().id(1L).username("user01").build();
-        given(deviceTokenRepository.findByToken("fcm-token")).willReturn(Optional.empty());
-
-        deviceTokenDomainService.deleteToken(user, "fcm-token");
-
-        then(deviceTokenRepository).should(never()).delete(any());
+        then(deviceTokenRepository).should().deleteForAccount("fcm-token", 2L);
+        then(deviceTokenRepository).shouldHaveNoMoreInteractions();
     }
 
     @Test

@@ -49,18 +49,12 @@ public class DeviceTokenDomainServiceImpl implements DeviceTokenDomainService {
 
     @Override
     public void deleteToken(User user, String token) {
-        deviceTokenRepository.findByToken(token)
-                .filter(deviceToken -> deviceToken.getUser() != null
-                        && deviceToken.getUser().getId().equals(user.getId()))
-                .ifPresent(deviceTokenRepository::delete);
+        deviceTokenRepository.deleteForUser(token, user.getId());
     }
 
     @Override
     public void deleteAccountToken(Long accountId, String token) {
-        deviceTokenRepository.findByToken(token)
-                .filter(deviceToken -> deviceToken.getAccount() != null
-                        && deviceToken.getAccount().getId().equals(accountId))
-                .ifPresent(deviceTokenRepository::delete);
+        deviceTokenRepository.deleteForAccount(token, accountId);
     }
 
     @Override
