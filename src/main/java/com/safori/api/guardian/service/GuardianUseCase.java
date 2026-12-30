@@ -10,8 +10,10 @@ import com.safori.api.guardian.dto.RegisterGuardianRequest;
 import com.safori.api.guardian.dto.UpdateGuardianRequest;
 import com.safori.api.recipient.service.OrganizationRecipients;
 import com.safori.common.annotation.UseCase;
+import com.safori.domain.access.entity.PermissionCode;
 import com.safori.domain.access.entity.RoleTemplateCode;
 import com.safori.domain.access.policy.BackofficeActor;
+import com.safori.domain.access.policy.EffectivePermissionResolver;
 import com.safori.domain.account.entity.BackofficeAccount;
 import com.safori.domain.account.entity.BackofficeAccountStatus;
 import com.safori.domain.account.service.BackofficeAccountDomainService;
@@ -29,6 +31,7 @@ import com.safori.domain.user.adaptor.UserAdaptor;
 import com.safori.domain.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -48,12 +51,23 @@ public class GuardianUseCase {
     private final GuardianRecipientLinkRepository linkRepository;
     private final OrganizationRecipients organizationRecipients;
     private final OrganizationMembers organizationMembers;
+    private final EffectivePermissionResolver permissionResolver;
     private final UserAdaptor userAdaptor;
 
     /** 계정을 만들어 기관에 바로 소속시키고, 대상자를 골랐으면 연결까지 한 번에 한다. 중간에 실패하면 모두 되돌린다. */
     @Transactional
     public GuardianDetailResponse register(BackofficeActor actor, RegisterGuardianRequest request) {
-        return register(actor.organizationId(), organizationMembers.actorOf(actor), request);
+        OrganizationMember registeredBy = organizationMembers.actorOf(actor);
+        // 등록 경로는 MEMBER_MANAGE만 검사하므로 대상자를 함께 연결할 때는 연결 API와 같은 권한을 확인한다.
+        if (StringUtils.hasText(request.careRecipientId())) {
+            var permissions = permissionResolver.resolve(registeredBy);
+            if (!permissions.has(PermissionCode.GUARDIAN_LINK_MANAGE)
+                    || !permissions.has(PermissionCode.GUARDIAN_READ)
+                    || !permissions.has(PermissionCode.RECIPIENT_READ)) {
+                throw new AccessDeniedException("보호자와 대상자를 연결할 권한이 없습니다.");
+            }
+        }
+        return register(actor.organizationId(), registeredBy, request);
     }
 
     /** @param registeredBy 등록한 구성원. null이면 SAFORI 운영자가 등록했다(연결자도 운영). */
