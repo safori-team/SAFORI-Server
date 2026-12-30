@@ -99,6 +99,9 @@ public class CareRecord extends BaseTimeEntity {
     }
 
     void process(CareProcessingStatus status, OrganizationMember by, LocalDateTime now) {
+        if (processingStatus == status) {
+            return;
+        }
         this.processingStatus = status;
         this.processedBy = by;
         this.processedAt = now;

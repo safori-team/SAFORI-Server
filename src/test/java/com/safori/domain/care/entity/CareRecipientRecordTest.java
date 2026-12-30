@@ -1,6 +1,7 @@
 package com.safori.domain.care.entity;
 
 import com.safori.domain.organization.entity.Organization;
+import com.safori.domain.organization.entity.OrganizationMember;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,39 @@ class CareRecipientRecordTest {
 
         CareRecord next = receive(INTEREST);
         assertThat(recipient.getCurrentRecord()).isSameAs(next);
+    }
+
+    @Test
+    @DisplayName("미확인 기록에 미확인을 다시 요청해도 처리 이력이 생기지 않는다")
+    void unchangedUncheckedHasNoProcessingHistory() {
+        CareRecord record = receive(CAUTION);
+        OrganizationMember worker = OrganizationMember.builder().id(1L).build();
+
+        assertThat(recipient.process(record, UNCHECKED, worker, LocalDateTime.now())).isTrue();
+
+        assertThat(record.getProcessedBy()).isNull();
+        assertThat(record.getProcessedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("같은 상태를 다시 요청하면 처리자와 시각이 유지되고 실제로 완료할 때만 바뀐다")
+    void duplicateProcessingPreservesHistory() {
+        CareRecord record = receive(URGENT);
+        OrganizationMember first = OrganizationMember.builder().id(1L).build();
+        OrganizationMember next = OrganizationMember.builder().id(2L).build();
+        LocalDateTime started = LocalDateTime.of(2026, 12, 30, 9, 0);
+        LocalDateTime finished = started.plusHours(1);
+
+        assertThat(recipient.process(record, IN_PROGRESS, first, started)).isTrue();
+        assertThat(recipient.process(record, IN_PROGRESS, next, started.plusMinutes(10))).isTrue();
+
+        assertThat(record.getProcessedBy()).isSameAs(first);
+        assertThat(record.getProcessedAt()).isEqualTo(started);
+        assertThat(recipient.process(record, DONE, next, finished)).isTrue();
+        assertThat(record.getProcessedBy()).isSameAs(next);
+        assertThat(record.getProcessedAt()).isEqualTo(finished);
+        assertThat(recipient.process(record, DONE, next, finished.plusMinutes(1))).isFalse();
+        assertThat(record.getProcessedAt()).isEqualTo(finished);
     }
 
     private CareRecord receive(CareStatusCode code) {

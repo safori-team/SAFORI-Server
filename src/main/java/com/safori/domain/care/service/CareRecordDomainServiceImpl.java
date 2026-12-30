@@ -59,7 +59,7 @@ public class CareRecordDomainServiceImpl implements CareRecordDomainService {
     public CareRecord process(CareRecipient recipient, String recordPublicId, CareProcessingStatus status,
                               OrganizationMember processedBy) {
         CareRecipient locked = lock(recipient);
-        CareRecord record = recordRepository.findByRecipientAndPublicId(locked, recordPublicId)
+        CareRecord record = recordRepository.findForUpdateByRecipientAndPublicId(locked, recordPublicId)
                 .orElseThrow(() -> RECORD_NOT_FOUND);
         if (!locked.process(record, status, processedBy, LocalDateTime.now())) {
             throw RECORD_NOT_PROCESSABLE;
