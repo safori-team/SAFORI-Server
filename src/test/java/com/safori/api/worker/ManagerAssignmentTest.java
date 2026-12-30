@@ -21,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -138,6 +141,79 @@ class ManagerAssignmentTest {
 
         replace(workerA).andExpect(status().isOk());
         assertThat(assignedCount(workerA)).isZero();
+    }
+
+    @Test
+    @DisplayName("목록을 연 뒤 추가된 배정이 있으면 전체 해제 요청을 거절한다")
+    void staleListCannotUnassignNewRecipients() throws Exception {
+        replace(workerA, r1, r2).andExpect(status().isOk());
+
+        replaceChecked(workerA, List.of(r1), List.of())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4463));
+        assertThat(assignedCount(workerA)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("다른 담당자로 옮겨진 대상자가 있으면 옛 목록을 저장해도 다시 데려오지 않는다")
+    void staleListCannotReclaimMovedRecipient() throws Exception {
+        replace(workerA, r1).andExpect(status().isOk());
+        replace(workerB, r1).andExpect(status().isOk());
+
+        replaceChecked(workerA, List.of(r1), List.of(r1, r2))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4463));
+        assertThat(assignedCount(workerA)).isZero();
+        assertThat(assignedCount(workerB)).isOne();
+    }
+
+    @Test
+    @DisplayName("기존 배정이 비어 있을 때만 빈 예상 목록을 허용하고 재전송으로 덮어쓰지 않는다")
+    void emptyExpectationDiffersFromOmittedExpectation() throws Exception {
+        replaceChecked(workerA, List.of(), List.of(r1)).andExpect(status().isOk());
+
+        replaceChecked(workerA, List.of(), List.of(r2))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4463));
+        replaceChecked(workerA, List.of(r1), List.of(r1, r2)).andExpect(status().isOk());
+        replaceChecked(workerA, List.of(r2, r1), List.of()).andExpect(status().isOk());
+        assertThat(assignedCount(workerA)).isZero();
+    }
+
+    @Test
+    @DisplayName("새로 선택한 대상자가 미배정에서 다른 담당자로 바뀌면 기존 해제까지 모두 중단한다")
+    void changedOwnerPreventsPartialReplacement() throws Exception {
+        replace(workerA, r1).andExpect(status().isOk());
+        replace(workerB, r2).andExpect(status().isOk());
+
+        replaceChecked(workerA, List.of(r1), List.of(r2, r3))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4463));
+        assertThat(assignedCount(workerA)).isOne();
+        assertThat(assignedCount(workerB)).isOne();
+
+        replaceChecked(workerA, List.of(r1), List.of(r2), Map.of(r2, workerB)).andExpect(status().isOk());
+        assertThat(assignedCount(workerB)).isZero();
+    }
+
+    @Test
+    @DisplayName("다른 담당자가 해제한 배정이나 이전 담당자를 확인하지 않은 이동은 저장하지 않는다")
+    void missingOrChangedPreviousManager() throws Exception {
+        replaceChecked(workerA, List.of(), List.of(r1), Map.of(r1, workerB))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4463));
+        replaceChecked(workerA, List.of(), List.of(r1), Map.of())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4463));
+        assertThat(assignedCount(workerA)).isZero();
+    }
+
+    private ResultActions replaceChecked(String managerId, List<String> expected, List<String> wanted) throws Exception {
+        Map<String, String> previousManagers = new HashMap<>();
+        wanted.stream().filter(id -> !expected.contains(id)).forEach(id -> previousManagers.put(id, null));
+        return replaceChecked(managerId, expected, wanted, previousManagers);
+    }
+
+    private ResultActions replaceChecked(String managerId, List<String> expected, List<String> wanted,
+                                         Map<String, String> previousManagers) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of(
+                "expectedCareRecipientIds", expected, "careRecipientIds", wanted,
+                "expectedManagerByRecipient", previousManagers));
+        return perform(put(MANAGERS + "/" + managerId + "/care-recipients"), body);
     }
 
     private ResultActions replace(String managerId, String... recipientIds) throws Exception {

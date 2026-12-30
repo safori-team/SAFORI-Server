@@ -12,6 +12,8 @@ public class CareHandler extends GeneralException {
             new CareHandler(ErrorStatus.CARE_RECIPIENT_INACTIVE);
     public static final GeneralException WORKER_NOT_ASSIGNABLE =
             new CareHandler(ErrorStatus.CARE_WORKER_NOT_ASSIGNABLE);
+    public static final GeneralException ASSIGNMENTS_CHANGED =
+            new CareHandler(ErrorStatus.CARE_ASSIGNMENTS_CHANGED);
     public static final GeneralException GUARDIAN_NOT_LINKABLE =
             new CareHandler(ErrorStatus.CARE_GUARDIAN_NOT_LINKABLE);
     public static final GeneralException GUARDIAN_ALREADY_LINKED =

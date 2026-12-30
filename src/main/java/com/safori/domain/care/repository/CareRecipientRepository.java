@@ -65,6 +65,11 @@ public interface CareRecipientRepository extends JpaRepository<CareRecipient, Lo
     @Query("SELECT r FROM CareRecipient r WHERE r.id = :recipientId")
     Optional<CareRecipient> findByIdForUpdate(@Param("recipientId") Long recipientId);
 
+    /** 일괄 배정도 단건 변경과 같이 대상자부터 잠근다. 여러 대상자를 잠글 때는 식별자 순서를 따른다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM CareRecipient r WHERE r.id IN :ids ORDER BY r.id")
+    List<CareRecipient> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
+
     @Query(value = "SELECT r " + ACCESSIBLE_RECIPIENTS,
             countQuery = "SELECT COUNT(r) " + ACCESSIBLE_RECIPIENTS)
     Page<CareRecipient> findAccessible(@Param("organizationId") Long organizationId,
