@@ -123,6 +123,8 @@ public class WorkerApiController {
                     - 새로 체크한 대상자: 이 담당자로 배정 (다른 담당자였으면 옮김)
                     - 체크를 해제한 대상자: 배정 해제 (미배정)
                     잘못된 대상자 식별자가 하나라도 있으면 아무것도 바꾸지 않습니다.
+                    기존 배정(expectedCareRecipientIds)과 추가 대상자의 기존 담당자(expectedManagerByRecipient)를
+                    함께 보내면 두 정보가 모두 일치할 때만 변경합니다. 이전 앱은 두 필드를 생략할 수 있습니다.
                     """)
     @ApiResponse(responseCode = "200", description = "변경 성공 — 변경 후 배정 대상자")
     @ApiResponse(responseCode = "400", description = """
@@ -131,11 +133,12 @@ public class WorkerApiController {
             - `4451`: 비활성화된 어르신입니다
             - `4452`: 배정할 수 없는 담당자입니다 (비활성 담당자 등)
             """)
+    @ApiResponse(responseCode = "409", description = "4463 — 배정이 바뀌었습니다. 목록을 다시 확인해 주세요.")
     @PutMapping("/{managerId}/care-recipients")
     public ApiResponseDto<ManagerRecipientsResponse> replaceRecipients(
             @Parameter(hidden = true) @AuthenticationPrincipal BackofficeActor actor,
             @Parameter(description = "담당자 식별자 (계정 UUID)") @PathVariable String managerId,
             @Valid @RequestBody ReplaceManagerRecipientsRequest request) {
-        return ApiResponseDto.onSuccess(workerAssignmentUseCase.replace(actor, managerId, request.careRecipientIds()));
+        return ApiResponseDto.onSuccess(workerAssignmentUseCase.replace(actor, managerId, request));
     }
 }
