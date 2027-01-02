@@ -135,7 +135,12 @@ public class VoiceApiController {
     @Operation(operationId = "uploadVoiceWithQuestion", summary = "음성 파일 업로드 완료 등록",
             description = "S3 업로드 완료 후 voiceKey와 질문(카테고리/인덱스)을 함께 등록합니다. 생성된 voiceId를 반환합니다.")
     @ApiResponse(responseCode = "200", description = "등록 성공 — 생성된 voiceId 반환")
-    @ApiResponse(responseCode = "400", description = "- `4100`: 존재하지 않는 질문입니다")
+    @ApiResponse(responseCode = "400", description = """
+            - `4100`: 존재하지 않는 질문입니다
+            - `4150`: 업로드한 음성 파일이 없거나 비어 있습니다
+            - `4151`: 음성 파일에 접근할 수 없습니다
+            - `4154`: 오늘은 이미 마음일기를 작성했습니다
+            """)
     @PostMapping
     public ApiResponseDto<Long> uploadVoiceWithQuestion(@UserCode String username,
                                                         @Parameter(description = "질문 카테고리 (enum)")

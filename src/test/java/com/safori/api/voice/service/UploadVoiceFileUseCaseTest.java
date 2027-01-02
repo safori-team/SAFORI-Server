@@ -1,5 +1,6 @@
 package com.safori.api.voice.service;
 
+import com.safori.common.service.S3PresignService;
 import com.safori.domain.question.entity.QuestionCategory;
 import com.safori.domain.question.exception.QuestionHandler;
 import com.safori.domain.user.adaptor.UserAdaptor;
@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,12 +38,13 @@ class UploadVoiceFileUseCaseTest {
     @Mock VoiceAdaptor voiceAdaptor;
     @Mock VoiceDomainService voiceDomainService;
     @Mock GeminiVoiceAnalyzer geminiVoiceAnalyzer;
+    @Mock S3PresignService storage;
     @Mock User user;
     @Mock Voice voice;
 
     private UploadVoiceFileUseCase useCase() {
         return new UploadVoiceFileUseCase(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(), Optional.of(storage));
     }
 
     @Test
@@ -52,6 +55,7 @@ class UploadVoiceFileUseCaseTest {
         QuestionCategory category = QuestionCategory.EMOTION;
         int index = 0;
 
+        given(storage.hasNonEmptyObject(voiceKey)).willReturn(true);
         given(voiceAdaptor.queryByUsernameAndCreatedAt(eq(username), any(LocalDate.class))).willReturn(List.of());
         given(userAdaptor.queryUserByUsernameForUpdate(username)).willReturn(user);
         given(voiceDomainService.uploadVoiceFile(user, voiceKey)).willReturn(voice);
@@ -72,7 +76,7 @@ class UploadVoiceFileUseCaseTest {
                 useCase().execute("testUser", QuestionCategory.EMOTION, 999, "voices/u/uuid.m4a"))
                 .isInstanceOf(QuestionHandler.class);
 
-        verifyNoInteractions(userAdaptor);
+        verifyNoInteractions(storage, userAdaptor);
         verify(voiceDomainService, never()).uploadVoiceFile(user, "voices/u/uuid.m4a");
     }
 
@@ -80,6 +84,7 @@ class UploadVoiceFileUseCaseTest {
     @DisplayName("오늘 이미 일기 있으면 - ALREADY_EXISTS_TODAY, 저장 안 함")
     void execute_alreadyHasTodayVoice_throws() {
         String username = "testUser";
+        given(storage.hasNonEmptyObject("voices/testUser/uuid.m4a")).willReturn(true);
         given(voiceAdaptor.queryByUsernameAndCreatedAt(eq(username), any(LocalDate.class)))
                 .willReturn(List.of(voice));
 
@@ -100,6 +105,18 @@ class UploadVoiceFileUseCaseTest {
                 useCase().execute("testUser", QuestionCategory.EMOTION, 0, "voices/other/uuid.m4a"))
                 .isSameAs(VoiceHandler.NO_PERMISSION);
 
+        verifyNoInteractions(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer);
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    @DisplayName("저장소 설정이 없으면 일기를 작성하거나 분석하지 않는다")
+    void noStorageStopsRegistration() {
+        var upload = new UploadVoiceFileUseCase(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer,
+                TransactionOperations.withoutTransaction(), Optional.empty());
+
+        assertThatThrownBy(() -> upload.execute("testUser", QuestionCategory.EMOTION, 0, "voices/testUser/uuid.m4a"))
+                .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(userAdaptor, voiceAdaptor, voiceDomainService, geminiVoiceAnalyzer);
     }
 }

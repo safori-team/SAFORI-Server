@@ -8,8 +8,11 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
@@ -110,14 +113,37 @@ public class S3PresignService {
      */
     public boolean existsObject(String objectKey) {
         try {
-            s3Client.headObject(HeadObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(objectKey)
-                    .build());
+            headObject(objectKey);
             return true;
         } catch (NoSuchKeyException e) {
             return false;
         }
+    }
+
+    /** 본문을 내려받지 않고 업로드한 파일의 크기를 확인한다. */
+    public boolean hasNonEmptyObject(String objectKey) {
+        try {
+            Long length = headObject(objectKey).contentLength();
+            if (length == null) {
+                throw new IllegalStateException("업로드한 파일의 크기를 확인할 수 없습니다.");
+            }
+            return length > 0;
+        } catch (S3Exception e) {
+            if (e instanceof NoSuchBucketException) {
+                throw e;
+            }
+            if (e instanceof NoSuchKeyException || e.statusCode() == 404) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    private HeadObjectResponse headObject(String objectKey) {
+        return s3Client.headObject(HeadObjectRequest.builder()
+                .bucket(bucket)
+                .key(objectKey)
+                .build());
     }
 
     /**
