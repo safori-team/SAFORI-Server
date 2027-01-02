@@ -1,6 +1,7 @@
 package com.safori.api.voice.service;
 
 import com.safori.common.annotation.UseCase;
+import com.safori.common.service.S3PresignService;
 import com.safori.common.consts.UserServiceQuestionStaticValues;
 import com.safori.domain.question.entity.QuestionCategory;
 import com.safori.domain.question.exception.QuestionHandler;
@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @UseCase
@@ -29,12 +31,19 @@ public class UploadVoiceFileUseCase {
     private final VoiceDomainService voiceDomainService;
     private final GeminiVoiceAnalyzer geminiVoiceAnalyzer;
     private final TransactionOperations transactions;
+    private final Optional<S3PresignService> storage;
 
     public Long execute(String username, QuestionCategory questionCategory, int questionIndex,
                         String voiceKey) {
         validateQuestion(questionCategory, questionIndex);
         // 남의 키를 일기로 등록하면 그 음성의 전사·재생 URL이 내 일기로 노출된다
         VoiceKey.verifyOwnedBy(username, voiceKey);
+
+        // 파일 확인 중에는 사용자 행을 잠그지 않는다. 하루 한 건 제한은 아래 트랜잭션에서 검사한다.
+        S3PresignService s3 = storage.orElseThrow(() -> new IllegalStateException("S3가 구성되지 않았습니다."));
+        if (!s3.hasNonEmptyObject(voiceKey)) {
+            throw VoiceHandler.NOT_FOUND;
+        }
 
         record SavedVoice(Long voiceId, Long userId) {}
         SavedVoice saved = transactions.execute(status -> {
